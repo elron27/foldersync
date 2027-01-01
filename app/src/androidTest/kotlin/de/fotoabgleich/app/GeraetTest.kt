@@ -125,7 +125,9 @@ class GeraetTest {
         assumeTrue(argumente.getString("nachUpdate") == "ja")
         assertEquals(2L, app.packageManager.getPackageInfo(app.packageName, 0).longVersionCode)
         app.laeufer.laufeAlle(listOf(paar().id), Anlass.HAND, app.laeufer.netz.wlan()) { false }
-        val l = app.ablage.letzterLauf(paar().id)!!; erfolgreich(l); assertEquals(0, l.bericht.dateien); assertEquals(0, l.bericht.uebernommen)
+        val l = app.ablage.letzterLauf(paar().id)!!; erfolgreich(l); assertEquals(0, l.bericht.uebernommen)
+        // Neu ist nur die Aufnahme, die erst am Ende von t4 fertig wurde.
+        assertEquals(1, l.bericht.dateien); assertNotNull(amNas("unfertig.jpg")); assertEquals(0, app.laeufer.offen(paar()))
     }
 
     private fun rechte() {
