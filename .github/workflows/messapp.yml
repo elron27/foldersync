@@ -1,0 +1,32 @@
+name: Mess-App
+on:
+  pull_request:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  pruefen:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: messapp
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Samba als Ersatz für das NAS starten
+        run: |
+          sudo apt-get update -qq
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq samba
+          sudo testserver/start.sh /tmp/nas 4452 4453
+      - name: Tests und Bau
+        env:
+          SMB_PORT: 4452
+          SMB_PORT_SIGNIERT: 4453
+          SMB_DATEN: /tmp/nas/daten
+        run: ./gradlew :core:test :app:testDebugUnitTest :app:assembleRelease --continue --console=plain
