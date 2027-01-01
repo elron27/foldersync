@@ -18,6 +18,8 @@ Zentrale Aufgabenliste. Die Einzelheiten stehen in den Anforderungen (ReqSeq). E
 ## 1 Handy zum NAS
 Verbindung und Einstellungen: siehe [Messwerte und Empfehlung](messwerte.md) und Entscheidung D-6d32d1 (Draft).
 
+- [x] Vier Entwürfe für die Oberfläche zeichnen, je vier Ansichten, hell und dunkel
+- [ ] Besitzer wählt einen Entwurf: [Projekt-Thread](https://claude.ai/code/project/chan_01LpmUNpbWdGgLmgyg6v21Ww?thread=cmsg_01LpmUNpbWdGgLmgyg6v21Ww4Gc57iJW5cxEWeaiAhVn4n), [Entwürfe](https://claude.ai/artifact/AcdY5YQsxQNvpFiehcuAHA)
 - [ ] Alle Anforderungen aus dem Paket PKG-d62762 umsetzen und testen
 
 ## 2 Beide Richtungen
