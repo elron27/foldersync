@@ -34,7 +34,7 @@ fun Context.fehlendesLeserecht(): Fehlerart? = when {
 
 /**
  * Liest über Dateipfade, weil nur so das unveränderte Original und alle Unterordner zugänglich sind.
- * Der Medienindex von Android hilft beim Finden von Änderungen und kennt unfertige Aufnahmen und den Papierkorb.
+ * Der Medienindex von Android hilft beim Finden von Änderungen und kennt den Papierkorb.
  */
 class HandyQuelle(private val context: Context, wurzel: File) : OrdnerQuelle(wurzel) {
     private val resolver = context.contentResolver
@@ -51,7 +51,11 @@ class HandyQuelle(private val context: Context, wurzel: File) : OrdnerQuelle(wur
         return Auflistung(l.dateien, unfertig, l.fehler)
     }
 
-    private fun unfertig(): Set<String> = if (!imIndex) emptySet() else pfade("${MediaColumns.IS_PENDING}=1 OR ${MediaColumns.IS_TRASHED}=1", null).orEmpty().toSet()
+    /**
+     * IS_PENDING hilft hier nicht: Android setzt es auch bei fertigen Dateien, die eine App direkt über den Pfad geschrieben hat, bis zum nächsten Einlesen.
+     * Wirklich unfertige Aufnahmen heißen ".pending-…" und fallen über [de.fotoabgleich.kern.Namen] weg.
+     */
+    private fun unfertig(): Set<String> = if (!imIndex) emptySet() else pfade("${MediaColumns.IS_TRASHED}=1", null).orEmpty().toSet()
 
     /** Version und Zähler des Medienindex. Wird der Index neu aufgebaut, ändert sich die Version. */
     override fun marke(): String? = if (!imIndex) null else runCatching {

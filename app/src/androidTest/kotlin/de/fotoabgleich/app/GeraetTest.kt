@@ -90,7 +90,7 @@ class GeraetTest {
         assertTrue(FloatArray(2).let { ExifInterface(mit.path).getLatLong(it) })
         app.laeufer.neuerNasOrdner(app.ablage.konten().single().id, nasOrdner)
         val id = app.laeufer.legeAn(Ordnerpaar(kontoId = app.ablage.konten().single().id, handyOrdner = ordner.path, nasOrdner = nasOrdner), uebernehmen = true)
-        android.util.Log.i("GeraetTest", "Medienindex: ${index()}")
+        // Android führt direkt geschriebene Dateien im Index erst als unfertig. Sie müssen trotzdem dabei sein.
         val v = app.laeufer.vorschau(paar()) { false }
         assertEquals("auslassen=${v.auslassen} uebernehmen=${v.uebernehmen} gefiltert=${v.gefiltert} Index: ${index()}", 3, v.uebertragen.size)
         app.ablage.bestaetige(id)
@@ -115,6 +115,9 @@ class GeraetTest {
         assertEquals("hat alles geprüft statt nur Neues", false, l.bericht.vollstaendigGeprueft)
         assertEquals(1, l.bericht.dateien); assertEquals(perUsb(neu), amNas("neu.jpg")); assertNull(amNas("unfertig.jpg"))
         assertEquals(0, app.laeufer.offen(paar()))
+        // Ist die Aufnahme fertig, kommt sie mit.
+        app.contentResolver.update(unfertig, ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) }, null, null)
+        assertEquals(1, app.laeufer.offen(paar()))
     }
 
     /** Läuft nach einem Update über die vorhandene App, siehe tools/emulator.sh. */
