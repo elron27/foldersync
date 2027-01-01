@@ -8,11 +8,23 @@ ABBILD="system-images;$1;default;x86_64"
 SDK="$ANDROID_HOME"; BIN="$SDK/cmdline-tools/latest/bin"
 set +o pipefail; yes | "$BIN/sdkmanager" --install "$ABBILD" emulator platform-tools > /dev/null; set -o pipefail
 echo no | "$BIN/avdmanager" create avd -n pruefung -k "$ABBILD" -d pixel_6 --force > /dev/null
+# avdmanager und Emulator suchen das Gerät je nach Umgebung an verschiedenen Orten, und die Datenpartition ist mit 10 GB unnötig groß.
+AVD=$(find "$HOME" "${XDG_CONFIG_HOME:-$HOME}" -type d -name pruefung.avd -print -quit 2>/dev/null || true)
+export ANDROID_AVD_HOME=$(dirname "$AVD"); echo 'disk.dataPartition.size=4G' >> "$AVD/config.ini"
+df -h "$AVD" | tail -1; free -m | sed -n 2p; "$SDK/emulator/emulator" -accel-check || true
 "$SDK/emulator/emulator" -avd pruefung -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -memory 3072 > /tmp/emulator.log 2>&1 &
-trap '"$SDK/platform-tools/adb" emu kill || true' EXIT
+EMU=$!
 adb() { "$SDK/platform-tools/adb" "$@"; }
-timeout 300 "$SDK/platform-tools/adb" wait-for-device
-timeout 300 bash -c "until [ \"\$('$SDK/platform-tools/adb' shell getprop sys.boot_completed | tr -d '\r')\" = 1 ]; do sleep 2; done"
+ende() { local c=$?; [ $c = 0 ] || { echo "--- Emulator"; tail -40 /tmp/emulator.log; }; adb emu kill || true; exit $c; }
+trap ende EXIT
+# Bricht sofort ab, wenn der Emulator nicht mehr läuft, statt die Zeit abzuwarten.
+bis=$((SECONDS + 600))
+until [ "$(timeout 10 "$SDK/platform-tools/adb" shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ]; do
+  kill -0 $EMU 2>/dev/null || { echo "Der Emulator ist beendet" >&2; exit 1; }
+  [ $SECONDS -lt $bis ] || { echo "Android startet nicht" >&2; adb devices; exit 1; }
+  sleep 2
+done
+echo "Android läuft nach $SECONDS Sekunden"
 adb shell input keyevent 82
 adb shell svc wifi enable
 for _ in $(seq 60); do adb shell dumpsys wifi 2>/dev/null | grep -q 'mWifiInfo.*COMPLETED' && break; sleep 1; done
