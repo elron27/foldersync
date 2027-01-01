@@ -65,7 +65,8 @@ class Messlauf(private val u: Umgebung, private val umfang: Umfang = Umfang()) {
     private fun testordnerAnlegen(v: SmbVerbindung) {
         if (u.nasOrdner.isNotBlank() && !v.ordnerDa(u.nasOrdner.trim('/', '\\')))
             throw IOException("Den Ordner \"${u.nasOrdner}\" gibt es in der Freigabe nicht")
-        if (!v.ordnerDa(nas)) {
+        // Ein leerer Ordner ohne Marker stammt von einem Abriss beim Anlegen und enthält nichts Fremdes.
+        if (!v.ordnerDa(nas) || v.istLeer(nas)) {
             v.ordnerAnlegen(nas)
             v.kleineDatei("$nas/$MARKER", "Testordner der Mess-App".toByteArray(), System.currentTimeMillis())
         } else if (!v.dateiDa("$nas/$MARKER")) {
@@ -89,14 +90,20 @@ class Messlauf(private val u: Umgebung, private val umfang: Umfang = Umfang()) {
     fun vorbereiten(kamera: File?) {
         handyordnerAnlegen()
         SmbVerbindung(u.zugang, einfach).use { testordnerAnlegen(it) }
-        val bedarf = (umfang.fotosMaxMb + umfang.videosMaxMb) * 2L * MB + 500L * MB
+        val bedarf = (umfang.fotosMaxMb + umfang.videosMaxMb) * 2L * MB + 500L * MB // Kopien und gleich viel zum Herunterladen
         if (u.handyOrdner.usableSpace < bedarf) throw IOException("Auf dem Handy ist zu wenig Platz, nötig sind ${bedarf / 1_000_000_000 + 1} GB")
 
         val alle = if (kamera?.isDirectory == true) listeHandy(kamera).sortedByDescending { it.zeit } else emptyList()
-        kopiere(kamera, alle, FOTO, fotos, umfang.fotosMaxMb, 200)
-        kopiere(kamera, alle, VIDEO, videos, umfang.videosMaxMb, 20)
-        fuelleAuf(fotos, "kunstfoto", "jpg", 4, umfang.fotosMaxMb / 2)
-        fuelleAuf(videos, "kunstvideo", "mp4", umfang.videosMaxMb / 6, umfang.videosMaxMb * 5 / 6)
+        einmalig(fotos) {
+            kopiere(kamera, alle, FOTO, fotos, umfang.fotosMaxMb, 200)
+            fuelleAuf(fotos, "kunstfoto", "jpg", 4, umfang.fotosMaxMb / 2)
+        }
+        einmalig(videos) {
+            kopiere(kamera, alle, VIDEO, videos, umfang.videosMaxMb, 20)
+            fuelleAuf(videos, "kunstvideo", "mp4", umfang.videosMaxMb / 6, umfang.videosMaxMb * 5 / 6)
+        }
+        vorratAnlegen("fotos", fotos)
+        vorratAnlegen("videos", videos)
 
         u.melde("Lege ${umfang.platzhalter} kleine Platzhalter auf dem Handy an, das kann ein paar Minuten dauern …")
         var zeitGesetzt = true
@@ -128,11 +135,40 @@ class Messlauf(private val u: Umgebung, private val umfang: Umfang = Umfang()) {
             val r = messe(u.zugang, viele, fehlend, 1800, u.abbruch) { v, e, _, _ ->
                 v.kleineDatei("$nas/platzhalter/${e.pfad}", ByteArray(e.groesse.toInt()), e.zeit)
             }
-            pruefeAbbruch()
-            if (r.fehler.isNotEmpty()) throw IOException("Platzhalter auf dem NAS: ${r.fehler.first()}")
+            pruefeVollstaendig(r, "Platzhalter")
             u.melde("${r.dateien} Platzhalter in ${r.sekunden.roundToInt()} s angelegt (${(r.dateien / r.sekunden).roundToInt()} je Sekunde)")
         }
         u.melde("Vorbereitung fertig: ${beschreibeOrdner(fotos, "Fotos")}, ${beschreibeOrdner(videos, "Videos")}")
+    }
+
+    /** Führt [fuellen] bis zum Ende genau einmal aus. Nach einem Abbruch beginnt der Ordner von vorn. */
+    private fun einmalig(ordner: File, fuellen: () -> Unit) {
+        val vermerk = File(u.handyOrdner, ".${ordner.name}-fertig")
+        if (vermerk.exists()) return
+        ordner.listFiles()?.forEach { it.delete() }
+        fuellen()
+        vermerk.createNewFile()
+    }
+
+    /**
+     * Ein Vorrat auf dem NAS, der beim Messen nur gelesen wird. Was eben erst hochgeladen wurde, liefert das
+     * NAS aus dem Arbeitsspeicher. Der Vorrat ist bis dahin verdrängt und kommt von der Festplatte.
+     */
+    private fun vorratAnlegen(name: String, ordner: File) {
+        val ziel = "$nas/vorrat/$name"
+        val v = SmbVerbindung(u.zugang, einfach).use { it.ordnerAnlegen(ziel); vergleiche(listeHandy(ordner), it.liste(ziel)) }
+        if (v.neu.isEmpty() && v.geaendert.isEmpty() && v.nurNas.isEmpty()) return
+        u.melde("Lege einen Vorrat an $name auf dem NAS an …")
+        SmbVerbindung(u.zugang, einfach).use { c -> (v.geaendert + v.nurNas).forEach { c.dateiLoeschen("$ziel/${it.pfad}") } }
+        val r = messe(u.zugang, FOTOS_SCHNELL, v.neu + v.geaendert, 1800, u.abbruch) { c, d, stopp, zaehle ->
+            c.hochladen(File(ordner, d.pfad), "$ziel/${d.pfad}", stopp, zaehle)
+        }
+        pruefeVollstaendig(r, "Vorrat")
+    }
+
+    private fun pruefeVollstaendig(r: Ergebnis, was: String) {
+        if (r.fehler.isNotEmpty()) throw IOException("$was auf dem NAS: ${r.fehler.first()}")
+        if (r.zeitlimit) throw IOException("$was auf dem NAS dauert zu lange, bitte den Schritt noch einmal starten")
     }
 
     private fun beschreibeOrdner(o: File, was: String): String {
@@ -147,7 +183,7 @@ class Messlauf(private val u: Umgebung, private val umfang: Umfang = Umfang()) {
     }
 
     private fun kopiere(wurzel: File?, alle: List<Eintrag>, endungen: Set<String>, ziel: File, maxMb: Int, maxZahl: Int) {
-        if (listeHandy(ziel).isNotEmpty() || wurzel == null) return
+        if (wurzel == null) return
         var summe = 0L
         var zahl = 0
         for (e in alle) {
@@ -203,11 +239,14 @@ class Messlauf(private val u: Umgebung, private val umfang: Umfang = Umfang()) {
         csv.writeText("runde;test;einstellung;protokoll;dateien;bytes;sekunden;mb_pro_s;zeitlimit;fehler;erster_fehler;netz\n")
         SmbVerbindung(u.zugang, einfach).use { testordnerAnlegen(it); aufraeumenNas(it, listOf("hoch")) }
         handyTempo()
+        aufwaermen()
         for (runde in 1..umfang.runden) {
             u.melde("— Runde $runde von ${umfang.runden} · ${u.netzinfo()} —")
             abgleichMessen(runde)
             transferMessen(runde, "Fotos", fotos, FOTO_VARIANTEN.filter { runde == 1 || it.jedeRunde })
             transferMessen(runde, "Videos", videos, VIDEO_VARIANTEN.filter { runde == 1 || it.jedeRunde })
+            vorratLesen(runde, "Fotos", FOTOS_SCHNELL)
+            vorratLesen(runde, "Videos", VIDEOS_SCHNELL)
         }
         u.melde("Messung fertig. Ergebnisse: ${csv.name}")
         return csv
@@ -220,6 +259,33 @@ class Messlauf(private val u: Umgebung, private val umfang: Umfang = Umfang()) {
         dateien.forEach { sha256(File(videos, it.pfad), u.abbruch) }
         notiere(0, "Nur Handy: lesen und Prüfsumme", null, Ergebnis(dateien.size, dateien.sumOf { it.groesse }, (System.nanoTime() - start) / 1e9, false, emptyList(), "-"))
     }
+
+    /** Ohne Messung vorweg übertragen, damit nicht die erste Einstellung das Anlaufen der App mitbezahlt. */
+    private fun aufwaermen() {
+        u.melde("Aufwärmen …")
+        val dateien = listeHandy(fotos).take(20)
+        for (e in listOf(FOTO_VARIANTEN[0], FOTOS_SCHNELL)) {
+            SmbVerbindung(u.zugang, einfach).use { it.ordnerAnlegen("$nas/hoch/warm") }
+            messe(u.zugang, e, dateien, 8, u.abbruch) { v, d, stopp, zaehle -> v.hochladen(File(fotos, d.pfad), "$nas/hoch/warm/${d.pfad}", stopp, zaehle) }
+            SmbVerbindung(u.zugang, einfach).use { aufraeumenNas(it, listOf("hoch")) }
+        }
+    }
+
+    private fun vorratLesen(runde: Int, was: String, e: Einstellung) {
+        pruefeAbbruch()
+        val quelle = "$nas/vorrat/${was.lowercase()}"
+        try {
+            val amNas = SmbVerbindung(u.zugang, einfach).use { it.liste(quelle) }.sortedByDescending { it.groesse }
+            notiere(runde, "$was NAS → Handy, ältere Dateien", e, laden(e, quelle, amNas))
+        } finally {
+            herunter.listFiles()?.forEach { it.delete() }
+        }
+    }
+
+    private fun laden(e: Einstellung, quelle: String, dateien: List<Eintrag>) =
+        messe(u.zugang, e, dateien, umfang.limitSekunden, u.abbruch) { v, d, stopp, zaehle ->
+            v.herunterladen("$quelle/${d.pfad}", d.zeit, File(herunter, d.pfad), stopp, zaehle)
+        }
 
     private fun abgleichMessen(runde: Int) {
         pruefeAbbruch()
@@ -240,19 +306,25 @@ class Messlauf(private val u: Umgebung, private val umfang: Umfang = Umfang()) {
             else listOf("erwartet $NEUE neue, gefunden ${vergleich.neu.size} neu, ${vergleich.geaendert.size} geändert, ${vergleich.nurNas.size} nur auf dem NAS")
             notiere(runde, "20.000 prüfen: gesamt", einfach, Ergebnis(handy.size, 0, pruefZeit, false, abweichung, it.dialekt))
 
-            val fehler = ArrayList<String>()
-            val kopiert = ArrayList<String>()
-            for (n in vergleich.neu.take(NEUE)) {
-                val ziel = "$nas/platzhalter/${n.pfad}"
-                try {
-                    it.hochladen(File(platzhalterHandy, n.pfad), ziel, u.abbruch) {}
-                    kopiert += ziel
-                } catch (x: Exception) { fehler += beschreibe(x) }
-            }
-            notiere(runde, "Ganzer Lauf: 20.000 prüfen, $NEUE neue übertragen", einfach, Ergebnis(kopiert.size, 0, sek(start), false, fehler, it.dialekt))
-            // Ausgangslage für die nächste Runde wiederherstellen.
-            kopiert.forEach { p -> it.dateiLoeschen(p) }
         }
+        // Die 11 Platzhalter sind winzig. Übertragen werden stattdessen 11 echte Fotos, mit Zurücklesen.
+        val neue = listeHandy(fotos).take(NEUE)
+        try {
+            SmbVerbindung(u.zugang, einfach).use { it.ordnerAnlegen("$nas/hoch/neu") }
+            val r = messe(u.zugang, FOTOS_GEPRUEFT, neue, 300, u.abbruch) { c, d, stopp, zaehle ->
+                c.hochladen(File(fotos, d.pfad), "$nas/hoch/neu/${d.pfad}", stopp, zaehle)
+            }
+            // Ohne Datenmenge, denn die Dauer umfasst auch das Prüfen der 20.000 Dateien.
+            notiere(runde, "Ganzer Lauf: 20.000 prüfen, ${neue.size} Fotos übertragen", FOTOS_GEPRUEFT, Ergebnis(r.dateien, 0, sek(start), r.zeitlimit, r.fehler, r.dialekt))
+        } finally {
+            nachMessung()
+        }
+    }
+
+    private fun nachMessung() {
+        herunter.listFiles()?.forEach { it.delete() }
+        runCatching { SmbVerbindung(u.zugang, einfach).use { aufraeumenNas(it, listOf("hoch")) } }
+            .onFailure { u.melde("Aufräumen auf dem NAS gescheitert: ${beschreibe(it)}") }
     }
 
     private fun transferMessen(runde: Int, was: String, ordner: File, varianten: List<Einstellung>) {
@@ -260,7 +332,6 @@ class Messlauf(private val u: Umgebung, private val umfang: Umfang = Umfang()) {
         for (e in varianten) {
             pruefeAbbruch()
             val ziel = "$nas/hoch/${was.lowercase()}"
-            val lokal = File(herunter, was.lowercase())
             try {
                 SmbVerbindung(u.zugang, einfach).use { it.ordnerAnlegen(ziel) }
                 val hoch = messe(u.zugang, e, dateien, umfang.limitSekunden, u.abbruch) { v, d, stopp, zaehle ->
@@ -269,22 +340,15 @@ class Messlauf(private val u: Umgebung, private val umfang: Umfang = Umfang()) {
                 notiere(runde, "$was Handy → NAS", e, hoch)
                 pruefeAbbruch()
                 val amNas = SmbVerbindung(u.zugang, einfach).use { it.liste(ziel) }.filter { !it.pfad.startsWith(".") }.sortedByDescending { it.groesse }
-                if (amNas.isNotEmpty()) {
-                    lokal.mkdirs()
-                    val runter = messe(u.zugang, e, amNas, umfang.limitSekunden, u.abbruch) { v, d, stopp, zaehle ->
-                        v.herunterladen("$ziel/${d.pfad}", d.zeit, File(lokal, d.pfad), stopp, zaehle)
-                    }
-                    notiere(runde, "$was NAS → Handy", e, runter)
-                }
+                if (amNas.isEmpty()) u.melde("$was NAS → Handy · ${e.name}: nicht messbar, kein Upload wurde rechtzeitig fertig")
+                else notiere(runde, "$was NAS → Handy, eben hochgeladen", e, laden(e, ziel, amNas))
             } catch (x: Abgebrochen) {
                 throw x
             } catch (x: Exception) {
                 // Eine Einstellung, die der Server ablehnt, soll die übrigen Messungen nicht verhindern.
                 notiere(runde, was, e, Ergebnis(0, 0, 0.0, false, listOf(beschreibe(x)), "-"))
             } finally {
-                lokal.listFiles()?.forEach { it.delete() }
-                runCatching { SmbVerbindung(u.zugang, einfach).use { aufraeumenNas(it, listOf("hoch")) } }
-                    .onFailure { u.melde("Aufräumen auf dem NAS gescheitert: ${beschreibe(it)}") }
+                nachMessung()
             }
         }
     }
@@ -295,6 +359,7 @@ class Messlauf(private val u: Umgebung, private val umfang: Umfang = Umfang()) {
     fun aufnahmeortTesten(kamera: File, hatOrt: (File) -> Boolean) {
         handyordnerAnlegen()
         val kandidaten = listeHandy(kamera).filter { it.pfad.substringAfterLast('.').lowercase() in setOf("jpg", "jpeg", "heic") }
+            .filter { e -> e.pfad.split('/').none { it.startsWith(".") } } // Papierkorb und Unfertiges
             .sortedByDescending { it.zeit }.take(500)
         val e = kandidaten.firstOrNull { pruefeAbbruch(); hatOrt(File(kamera, it.pfad)) }
             ?: throw IOException("Unter den ${kandidaten.size} neuesten Fotos hat keines einen lesbaren Aufnahmeort")
@@ -320,37 +385,42 @@ class Messlauf(private val u: Umgebung, private val umfang: Umfang = Umfang()) {
             fun ordner(p: String) { v.unterordner(p).forEach { ordner("$p/$it") }; v.leerenOrdnerLoeschen(p) }
             ordner(pfad)
         }
-        (nur ?: listOf("hoch", "ort", "platzhalter")).filter { v.ordnerDa("$nas/$it") }.forEach { leere("$nas/$it") }
+        (nur ?: listOf("hoch", "ort", "platzhalter", "vorrat")).filter { v.ordnerDa("$nas/$it") }.forEach { leere("$nas/$it") }
     }
 
     /** Entfernt alles, was die App angelegt hat, außer den Ergebnissen. */
     fun allesAufraeumen() {
         SmbVerbindung(u.zugang, einfach).use { aufraeumenNas(it, null) }
         if (File(u.handyOrdner, MARKER).exists())
-            listOf(platzhalterHandy, fotos, videos, herunter).forEach { it.deleteRecursively() }
+            listOf(File(u.handyOrdner, ".fotos-fertig"), File(u.handyOrdner, ".videos-fertig"), platzhalterHandy, fotos, videos, herunter)
+                .forEach { it.deleteRecursively() }
         u.melde("Testdaten auf Handy und NAS gelöscht, Ergebnisse behalten")
     }
 
     companion object {
         const val NEUE = 11
 
+        val FOTOS_SCHNELL = Einstellung("4 Verbindungen, 4 Blöcke voraus", verbindungen = 4, parallel = 4, jedeRunde = true)
+        val FOTOS_GEPRUEFT = FOTOS_SCHNELL.copy(name = "4 Verbindungen, 4 Blöcke voraus, mit Zurücklesen", pruefen = true)
+        val VIDEOS_SCHNELL = Einstellung("1 Verbindung, 8 Blöcke voraus", parallel = 8, jedeRunde = true)
+
         val FOTO_VARIANTEN = listOf(
             Einstellung("1 Verbindung, schlicht, Signatur in Java", signierung = Signierung.BIBLIOTHEK),
             Einstellung("1 Verbindung, schlicht, Signatur per Hardware"),
             Einstellung("1 Verbindung, 4 Blöcke voraus", parallel = 4),
-            Einstellung("4 Verbindungen, 4 Blöcke voraus", verbindungen = 4, parallel = 4, jedeRunde = true),
+            FOTOS_SCHNELL,
             Einstellung("8 Verbindungen, 4 Blöcke voraus", verbindungen = 8, parallel = 4),
-            Einstellung("4 Verbindungen, 4 Blöcke voraus, mit Zurücklesen", verbindungen = 4, parallel = 4, pruefen = true, jedeRunde = true),
+            FOTOS_GEPRUEFT,
             Einstellung("4 Verbindungen, 4 Blöcke voraus, ohne Signatur", verbindungen = 4, parallel = 4, signierung = Signierung.AUS),
             Einstellung("4 Verbindungen, 4 Blöcke voraus, SMB 3", verbindungen = 4, parallel = 4, smb3 = true),
         )
         val VIDEO_VARIANTEN = listOf(
             Einstellung("1 Verbindung, schlicht, Signatur in Java", signierung = Signierung.BIBLIOTHEK),
             Einstellung("1 Verbindung, schlicht, Signatur per Hardware"),
-            Einstellung("1 Verbindung, 8 Blöcke voraus", parallel = 8, jedeRunde = true),
+            VIDEOS_SCHNELL,
             Einstellung("1 Verbindung, 4 Blöcke zu 4 MB", parallel = 4, block = 4 * MB),
             Einstellung("2 Verbindungen, 8 Blöcke voraus", verbindungen = 2, parallel = 8),
-            Einstellung("1 Verbindung, 8 Blöcke voraus, mit Zurücklesen", parallel = 8, pruefen = true, jedeRunde = true),
+            VIDEOS_SCHNELL.copy(name = "1 Verbindung, 8 Blöcke voraus, mit Zurücklesen", pruefen = true),
             Einstellung("1 Verbindung, 8 Blöcke voraus, ohne Signatur", parallel = 8, signierung = Signierung.AUS),
             Einstellung("1 Verbindung, 8 Blöcke voraus, SMB 3", parallel = 8, smb3 = true),
         )

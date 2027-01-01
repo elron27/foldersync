@@ -123,10 +123,10 @@ class SambaTest {
         val csv = lauf.messen()
         lauf.aufnahmeortTesten(kamera) { true }
         val zeilen = csv.readLines().drop(1).map { it.split(';') }
-        assertEquals(1 + 2 * 4 + 2 * 2 * 8 + 2 * 2 * 2, zeilen.size)
+        assertEquals(1 + 2 * 4 + 2 * 2 * 8 + 2 * 2 * 2 + 2 * 2, zeilen.size)
         zeilen.forEach { assertEquals("0", it[9], it.toString()) }
         zeilen.filter { "→" in it[1] }.forEach { assertTrue(it[4].toInt() > 0, it.toString()) }
-        assertEquals(listOf("11", "11"), zeilen.filter { "Ganzer Lauf" in it[1] }.map { it[4] })
+        assertEquals(listOf("4", "4"), zeilen.filter { "Ganzer Lauf" in it[1] }.map { it[4] }) // 3 Kamerafotos und 1 ergänztes
         assertTrue(meldungen.any { "Aufnahmeort lesbar" in it })
         assertFalse(meldungen.any { "nur-fuer-tests" in it })
         lauf.allesAufraeumen()
@@ -134,6 +134,32 @@ class SambaTest {
         assertEquals("fremd", File(daten, "$ordner/fremd.txt").readText())
         assertEquals(listOf(".messapp-testordner"), File(daten, "$ordner/messapp-test").list()!!.toList())
         assertTrue(csv.exists())
+    }
+
+    @Test fun `nach Abbruch beim Vorbereiten sind die Testdaten trotzdem vollstaendig`() {
+        val kamera = File(tmp, "kamera").apply { mkdirs() }
+        repeat(5) { datei("kamera/IMG_$it.jpg", 900_000 + it) }
+        val handy = File(tmp, "handy")
+        var kopien = 0
+        val klein = Umfang(platzhalter = 100, fotosMaxMb = 6, videosMaxMb = 6, runden = 1)
+        assertFailsWith<Abgebrochen> { Messlauf(Umgebung(zugang(), ordner, handy, abbruch = { ++kopien > 3 }) {}, klein).vorbereiten(kamera) }
+        val lauf = Messlauf(Umgebung(zugang(), ordner, handy) {}, klein)
+        lauf.vorbereiten(kamera)
+        assertEquals(5, File(handy, "fotos").list()!!.count { "IMG_" in it })
+        assertEquals(0, vergleiche(listeHandy(File(handy, "fotos")), listeHandy(File(daten, "$ordner/messapp-test/vorrat/fotos"))).neu.size)
+    }
+
+    @Test fun `vom Nutzer abgebrochene Messung liefert kein Ergebnis, geprueft zaehlt nur Fertiges`() {
+        val d = listOf(datei("klein.mp4", 3 * MB), datei("gross.mp4", 300 * MB))
+        val e = Einstellung("x", parallel = 8, pruefen = true)
+        assertFailsWith<Abgebrochen> { messe(zugang(), e, d, 60, { true }) { v, f, s, z -> v.hochladen(f, "$ordner/${f.name}", s, z) } }
+        var gross = 0L
+        val r = messe(zugang(), e, d, 1, nie) { v, f, s, z ->
+            // Das große Video wird künstlich gebremst, damit das Zeitlimit mitten hineinfällt.
+            v.hochladen(f, "$ordner/${f.name}", s) { z(it); if (f.name == "gross.mp4") { gross += it; Thread.sleep(20) } }
+        }
+        assertTrue(r.zeitlimit); assertTrue(gross > 0)
+        assertEquals(1, r.dateien); assertEquals(3L * MB, r.bytes); assertTrue(r.sekunden < 1.0)
     }
 
     @Test fun `fremder Ordner gleichen Namens wird abgelehnt`() {

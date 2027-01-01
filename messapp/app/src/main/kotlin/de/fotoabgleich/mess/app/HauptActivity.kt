@@ -47,6 +47,7 @@ class HauptActivity : Activity() {
 
     @Volatile private var abbruch = false
     @Volatile private var laeuft = false
+    @Volatile private var warImHintergrund = false
 
     private val speicher get() = Environment.getExternalStorageDirectory()
     private val kamera get() = File(speicher, "DCIM/Camera").takeIf { it.isDirectory } ?: File(speicher, "DCIM")
@@ -159,9 +160,9 @@ class HauptActivity : Activity() {
         if (listOf(adresse, freigabe, benutzer).any { it.wert().isEmpty() }) { melde("Adresse, Ordner und Benutzer werden gebraucht."); return }
         val zugang = Zugang(adresse.wert(), 445, freigabe.wert().trim('/', '\\'), benutzer.wert(), passwort.text.toString())
         val lauf = Messlauf(Umgebung(zugang, ordner.wert(), File(speicher, "NAS-Messung"), ::netzinfo, { abbruch }, ::melde))
-        abbruch = false; laeuft = true
+        abbruch = false; laeuft = true; warImHintergrund = false
         bedienung(false)
-        melde("\n$name gestartet")
+        melde("\n$name gestartet. Bitte die App offen und den Bildschirm an lassen.")
         thread(name = "messlauf") {
             val sperre = getSystemService(WifiManager::class.java).createWifiLock(WifiManager.WIFI_MODE_FULL_LOW_LATENCY, "messung")
             sperre.acquire()
@@ -202,10 +203,18 @@ class HauptActivity : Activity() {
 
     private fun melde(text: String) = runOnUiThread { protokoll.append(text + "\n") }
 
-    private fun netzinfo(): String {
+    private fun netzinfo() = wlan() + if (warImHintergrund) ", App war im Hintergrund" else ""
+
+    private fun wlan(): String {
         val cm = getSystemService(ConnectivityManager::class.java)
         val w = cm.getNetworkCapabilities(cm.activeNetwork)?.transportInfo as? WifiInfo ?: return "kein WLAN"
         return "WLAN ${w.frequency} MHz, ${w.rssi} dBm, senden ${w.txLinkSpeedMbps} Mbit/s, empfangen ${w.rxLinkSpeedMbps} Mbit/s"
+    }
+
+    /** Im Hintergrund drosselt Android die App, die Zeiten taugen dann nichts mehr. */
+    override fun onStop() {
+        super.onStop()
+        if (laeuft) { warImHintergrund = true; melde("Achtung: Die App war im Hintergrund, bitte die Messung wiederholen.") }
     }
 
     override fun onDestroy() { abbruch = true; super.onDestroy() }

@@ -71,6 +71,8 @@ private class SchnelleSockets : SocketFactory() {
 class SmbVerbindung(zugang: Zugang, private val e: Einstellung) : Closeable {
     private val client: SMBClient
     private val share: DiskShare
+    /** Mehr als der Server je Anfrage annimmt, würde smbj still kürzen. */
+    private val block: Int
     val dialekt: String
     val serverVerlangtSignatur: Boolean
 
@@ -92,6 +94,7 @@ class SmbVerbindung(zugang: Zugang, private val e: Einstellung) : Closeable {
         try {
             val verbindung = client.connect(zugang.adresse, zugang.port)
             dialekt = verbindung.negotiatedProtocol.dialect.name
+            block = minOf(e.block, verbindung.negotiatedProtocol.maxWriteSize, verbindung.negotiatedProtocol.maxReadSize)
             serverVerlangtSignatur = verbindung.connectionContext.isServerRequiresSigning
             val sitzung = verbindung.authenticate(
                 AuthenticationContext(zugang.benutzer, zugang.passwort.toCharArray(), "")
@@ -145,6 +148,7 @@ class SmbVerbindung(zugang: Zugang, private val e: Einstellung) : Closeable {
     }
 
     fun dateiLoeschen(pfad: String) = share.rm(pfad.smb())
+    fun istLeer(pfad: String) = share.list(pfad.smb()).all { it.fileName == "." || it.fileName == ".." }
     fun leerenOrdnerLoeschen(pfad: String) = share.rmdir(pfad.smb(), false)
     fun unterordner(pfad: String): List<String> = share.list(pfad.smb())
         .filter { it.fileName != "." && it.fileName != ".." }
@@ -168,7 +172,7 @@ class SmbVerbindung(zugang: Zugang, private val e: Einstellung) : Closeable {
     fun hochladen(quelle: File, ziel: String, stopp: () -> Boolean, fortschritt: (Int) -> Unit): String? {
         val vorlaeufig = ziel.substringBeforeLast('/') + "/." + ziel.substringAfterLast('/') + ".part"
         val md = if (e.pruefen) MessageDigest.getInstance("SHA-256") else null
-        val puffer = ByteArray(e.block)
+        val puffer = ByteArray(block)
         val zeit = quelle.lastModified()
         val datei = oeffneNeu(vorlaeufig)
         var fertig = false
@@ -246,7 +250,7 @@ class SmbVerbindung(zugang: Zugang, private val e: Einstellung) : Closeable {
         while (angefordert < groesse || unterwegs.isNotEmpty()) {
             if (stopp()) throw Abgebrochen()
             while (angefordert < groesse && unterwegs.size < e.parallel) {
-                val n = minOf(e.block.toLong(), groesse - angefordert).toInt()
+                val n = minOf(block.toLong(), groesse - angefordert).toInt()
                 unterwegs += Block(angefordert, n, leseVoraus(f, angefordert, n))
                 angefordert += n
             }

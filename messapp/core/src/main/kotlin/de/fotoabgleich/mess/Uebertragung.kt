@@ -16,7 +16,8 @@ class Ergebnis(
 
 /**
  * Verteilt [auftraege] auf die Verbindungen der Einstellung und misst die Zeit ohne den Verbindungsaufbau.
- * Nach [limitSekunden] werden offene Übertragungen verworfen, gezählt wird, was bis dahin ankam.
+ * Nach [limitSekunden] werden offene Übertragungen verworfen. Gezählt wird, was bis dahin ankam, mit
+ * [Einstellung.pruefen] nur, was auch fertig geprüft ist. Bricht der Nutzer ab, gibt es kein Ergebnis.
  */
 fun <T> messe(
     zugang: Zugang, e: Einstellung, auftraege: List<T>, limitSekunden: Int, abbruch: () -> Boolean,
@@ -30,6 +31,8 @@ fun <T> messe(
         val dateien = AtomicInteger()
         val fehler = ConcurrentLinkedQueue<String>()
         val limitErreicht = AtomicBoolean()
+        val geprueft = AtomicLong()
+        val letzteFertig = AtomicLong()
         val start = System.nanoTime()
         val stopp = {
             if (System.nanoTime() - start > limitSekunden * 1_000_000_000L) limitErreicht.set(true)
@@ -39,8 +42,11 @@ fun <T> messe(
             thread(name = "uebertragung") {
                 while (!stopp()) {
                     val a = offen.poll() ?: break
+                    var dieseDatei = 0L
                     try {
-                        arbeit(v, a, stopp) { bytes.addAndGet(it.toLong()) }
+                        arbeit(v, a, stopp) { bytes.addAndGet(it.toLong()); dieseDatei += it }
+                        geprueft.addAndGet(dieseDatei)
+                        letzteFertig.accumulateAndGet(System.nanoTime() - start, ::maxOf)
                         dateien.incrementAndGet()
                     } catch (_: Abgebrochen) {
                         break
@@ -51,10 +57,14 @@ fun <T> messe(
                 }
             }
         }.forEach { it.join() }
+        if (abbruch()) throw Abgebrochen()
         val sekunden = (System.nanoTime() - start) / 1e9
         // Ohne Arbeit in der Warteschlange und ohne Abbruch zählt das Limit nicht als Grund.
         val unvollstaendig = dateien.get() + fehler.size < auftraege.size
-        return Ergebnis(dateien.get(), bytes.get(), sekunden, limitErreicht.get() && unvollstaendig, fehler.toList(), verbindungen[0].dialekt)
+        val limit = limitErreicht.get() && unvollstaendig
+        if (limit && e.pruefen && dateien.get() > 0)
+            return Ergebnis(dateien.get(), geprueft.get(), letzteFertig.get() / 1e9, true, fehler.toList(), verbindungen[0].dialekt)
+        return Ergebnis(dateien.get(), if (e.pruefen) geprueft.get() else bytes.get(), sekunden, limit, fehler.toList(), verbindungen[0].dialekt)
     } finally {
         verbindungen.forEach { it.close() }
     }
