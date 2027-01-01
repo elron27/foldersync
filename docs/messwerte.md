@@ -28,11 +28,15 @@ Lange nicht gelesene Dateien kamen mit 59 bis 71 MB/s vom NAS, die Downloads sta
 
 Über einen WLAN-Repeater lagen alle Einstellungen außer der langsamen Java-Signatur zwischen 7 und 13 MB/s. Dort begrenzt das Funknetz, nicht die App.
 
-## Vorläufige Empfehlung
+## Empfehlung für die App
 
 - SMB behalten, SFTP ist nicht nötig. SMB 3 kostet kaum Tempo.
 - Signatur eingeschaltet lassen, aber über die Plattform-Kryptografie rechnen.
 - Blöcke von 1 MB. Fotos: 4 Verbindungen mit je 4 Blöcken voraus. Videos: 1 Verbindung mit 8 Blöcken voraus. 8 Verbindungen brachten bei Fotos nur wenig mehr.
 - Kopien von Fotos standardmäßig zurücklesen. Das halbiert etwa das Tempo zum NAS.
+- smbj nicht unverändert einsetzen: Es signiert in reinem Java und schickt nur einen Block auf einmal. Als Vorlage dienen im Messkern (`messapp/core/src/main/kotlin/`) `SchnelleSicherheit.kt`, `SmbVerbindung.kt` und `Uebertragung.kt`.
 
-Der Vergleich mit FolderSync steht noch aus.
+## Grenzen der Messung
+
+- Ein Handy, ein NAS, ein Abend, meist ein bis drei Runden je Einstellung.
+- Ein Vergleich mit FolderSync wurde nicht gemessen. Der Besitzer hat entschieden, direkt die App zu bauen.
