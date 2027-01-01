@@ -17,13 +17,15 @@ Mehrere Werte sind mehrere Runden. Die dritte Runde ist unvollständig, Fehler g
 
 Lange nicht gelesene Dateien kamen mit 59 bis 71 MB/s vom NAS, die Downloads stammen also nicht nur aus dessen Arbeitsspeicher.
 
+Zielwerte neben dem Router (SR-25fdaf): 25 MB/s zum NAS mit Prüfung der Kopie, 40 MB/s für große Videos ohne Prüfung. Beide sind in dieser Messung erreicht.
+
 ## Abgleich
 
 | Messung | Ergebnis | Zielwert |
 |---|---|---|
-| 20.000 Dateien vollständig prüfen (SR-48495c) | 3,1 bis 4,8 s | 5 Minuten |
-| Prüfen und 11 neue Fotos samt Zurücklesen (SR-ccff15) | 5,3 bis 6,4 s | 6 Minuten |
-| Dasselbe über einen WLAN-Repeater | 18 bis 22 s | 6 Minuten |
+| 20.000 Dateien vollständig prüfen (SR-48495c) | 3,1 bis 4,8 s | 30 Sekunden |
+| Prüfen und 11 neue Fotos samt Zurücklesen (SR-ccff15) | 5,3 bis 6,4 s | 60 Sekunden |
+| Dasselbe über einen WLAN-Repeater | 18 bis 22 s | 60 Sekunden |
 | Foto mit Standort bytegleich (SR-4ae884) | ein Foto geprüft, SHA-256 gleich | gleich |
 
 Über einen WLAN-Repeater lagen alle Einstellungen außer der langsamen Java-Signatur zwischen 7 und 13 MB/s. Dort begrenzt das Funknetz, nicht die App.
