@@ -1,0 +1,21 @@
+name: Anforderungen
+on:
+  pull_request:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  pruefen:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: ReqSeq laden
+        run: |
+          mkdir "$RUNNER_TEMP/reqseq"
+          curl -fsSL -o "$RUNNER_TEMP/reqseq.tar.gz" https://github.com/ThomasBirkmaier/ReqSeq/releases/download/v0.13.0/ReqSeq-0.13.0-linux-x64.tar.gz
+          echo "90a0c1fb96d4870588d582e3c734671a4f84165add6e3020a57e1a98a36ca1db  $RUNNER_TEMP/reqseq.tar.gz" | sha256sum -c -
+          tar xzf "$RUNNER_TEMP/reqseq.tar.gz" -C "$RUNNER_TEMP/reqseq" --strip-components=1
+      - name: Arbeitsbereich prüfen
+        run: '"$RUNNER_TEMP/reqseq/bin/reqseq" workspace check --fail-on warning'
