@@ -58,6 +58,9 @@ class GeraetTest {
     }
     /** So sieht die Datei, wer sie per USB holt: ohne den Filter für Aufnahmeorte. */
     private fun perUsb(f: File) = shell("sha256sum ${f.path}").substringBefore(' ')
+    /** Was der Medienindex über die Testdateien sagt, für die Fehlermeldung. */
+    private fun index(): String = app.contentResolver.query(MediaStore.Files.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY), arrayOf(MediaStore.MediaColumns.DATA, MediaStore.MediaColumns.IS_PENDING, MediaStore.MediaColumns.IS_TRASHED),
+        android.os.Bundle().apply { putInt(MediaStore.QUERY_ARG_MATCH_PENDING, MediaStore.MATCH_INCLUDE) }, null)!!.use { c -> buildString { while (c.moveToNext()) if (ordner.name in c.getString(0)) append("${c.getString(0).substringAfterLast('/')} pending=${c.getInt(1)} trashed=${c.getInt(2)}; ") } }
     private fun paar() = app.ablage.paare().single()
     private fun warteAufLauf(anzahl: Int, anlass: Anlass): Lauf {
         val ende = System.nanoTime() + 90_000_000_000
@@ -87,7 +90,9 @@ class GeraetTest {
         assertTrue(FloatArray(2).let { ExifInterface(mit.path).getLatLong(it) })
         app.laeufer.neuerNasOrdner(app.ablage.konten().single().id, nasOrdner)
         val id = app.laeufer.legeAn(Ordnerpaar(kontoId = app.ablage.konten().single().id, handyOrdner = ordner.path, nasOrdner = nasOrdner), uebernehmen = true)
-        assertEquals(3, app.laeufer.vorschau(paar()) { false }.uebertragen.size)
+        android.util.Log.i("GeraetTest", "Medienindex: ${index()}")
+        val v = app.laeufer.vorschau(paar()) { false }
+        assertEquals("auslassen=${v.auslassen} uebernehmen=${v.uebernehmen} gefiltert=${v.gefiltert} Index: ${index()}", 3, v.uebertragen.size)
         app.ablage.bestaetige(id)
         // Android nimmt solche Aufträge nur an, solange die App zu sehen ist.
         shell("am start -W -n ${app.packageName}/.HauptActivity"); Thread.sleep(1000)
