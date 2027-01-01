@@ -47,12 +47,12 @@ jobs:
         run: |
           ./gradlew :app:testDebugUnitTest :app:lintDebug :app:assembleDebug :app:assembleDebugAndroidTest :app:assembleRelease --continue --console=plain
           mkdir apks
-          cp app/build/outputs/apk/debug/app-debug.apk apks/app-v1.apk
+          cp app/build/outputs/apk/release/app-release-unsigned.apk apks/app-v1.apk
           cp app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk apks/test.apk
-          ./gradlew :app:assembleDebug -PappVersion=2 --console=plain
-          cp app/build/outputs/apk/debug/app-debug.apk apks/app-v2.apk
+          ./gradlew :app:assembleRelease -PappVersion=2 --console=plain
+          cp app/build/outputs/apk/release/app-release-unsigned.apk apks/app-v2.apk
       - name: Release prüfen
-        run: tools/pruefe-release.sh app/build/outputs/apk/release/app-release-unsigned.apk
+        run: tools/pruefe-release.sh apks/app-v1.apk
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: nachweise-android, path: app/build/test-results/testDebugUnitTest/*.xml }
@@ -76,8 +76,12 @@ jobs:
         env:
           SMB_PORT: 4460
           APKS: apks
+          ERGEBNIS: ergebnis
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
           tools/emulator.sh ${{ matrix.abbild }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: "nachweise-emulator-${{ matrix.abbild }}", path: ergebnis/*.xml }

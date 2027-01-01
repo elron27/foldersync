@@ -118,16 +118,18 @@ class GeraetTest {
         // Ist die Aufnahme fertig, kommt sie mit.
         app.contentResolver.update(unfertig, ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) }, null, null)
         assertEquals(1, app.laeufer.offen(paar()))
+        app.laeufer.laufeAlle(listOf(paar().id), Anlass.HAND, app.laeufer.netz.wlan()) { false }
+        val m = app.ablage.letzterLauf(paar().id)!!; erfolgreich(m); assertEquals(1, m.bericht.dateien); assertNotNull(amNas("unfertig.jpg")); assertEquals(0, app.laeufer.offen(paar()))
     }
 
     /** Läuft nach einem Update über die vorhandene App, siehe tools/emulator.sh. */
-    @Test fun t9_nach_dem_Update_ist_alles_noch_da() {
+    @Test fun t9_SR_737244_AK_sr15_nach_dem_Update_ist_alles_noch_da() {
         assumeTrue(argumente.getString("nachUpdate") == "ja")
+        assertEquals(konto.copy(id = app.ablage.konten().single().id), app.ablage.konten().single())
+        assertEquals("kein Release-Build", 0, app.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE)
         assertEquals(2L, app.packageManager.getPackageInfo(app.packageName, 0).longVersionCode)
         app.laeufer.laufeAlle(listOf(paar().id), Anlass.HAND, app.laeufer.netz.wlan()) { false }
-        val l = app.ablage.letzterLauf(paar().id)!!; erfolgreich(l); assertEquals(0, l.bericht.uebernommen)
-        // Neu ist nur die Aufnahme, die erst am Ende von t4 fertig wurde.
-        assertEquals(1, l.bericht.dateien); assertNotNull(amNas("unfertig.jpg")); assertEquals(0, app.laeufer.offen(paar()))
+        val l = app.ablage.letzterLauf(paar().id)!!; erfolgreich(l); assertEquals(0, l.bericht.dateien); assertEquals(0, l.bericht.uebernommen)
     }
 
     private fun rechte() {
