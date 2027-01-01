@@ -26,7 +26,7 @@ Nötig sind JDK 21 und für `app/` das Android-SDK (`ANDROID_HOME`). Ohne SDK la
 sudo testserver/start.sh /tmp/nas 4460
 SMB_PORT=4460 SMB_DATEN=/tmp/nas ./gradlew :smb:test
 ./gradlew :app:testDebugUnitTest :app:assembleRelease
-tools/pruefe-release.sh app/build/outputs/apk/release/app-release.apk
+tools/pruefe-release.sh app/build/outputs/apk/release/app-release-unsigned.apk   # mit Schlüssel: app-release.apk
 ```
 
 Das Tempo in einem nachgeahmten WLAN zeigt `TempoTest`: `python3 testserver/wlan.py 4470 4460 4 60` starten und zusätzlich `SMB_WLAN_PORT=4470` setzen. Die CI prüft die App außerdem auf Android 14 und Android 17 im Emulator (`tools/emulator.sh`).

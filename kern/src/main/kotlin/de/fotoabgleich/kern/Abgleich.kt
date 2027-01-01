@@ -105,8 +105,10 @@ class Abgleich(
                 }
                 uebertrageAlle(if (darfErsetzen) neu + ersetzen else neu)
 
-                gedaechtnis.marke = neueMarke
-                gedaechtnis.nachholen = meldungen.filter { it.art == Meldungsart.UEBERSPRUNGEN || it.art == Meldungsart.FEHLER }.map { it.pfad }.toSet()
+                // War ein Ordner nicht lesbar, ist sein Inhalt unbekannt. Dann prüft auch der nächste Lauf alles.
+                gedaechtnis.marke = if (handy.fehler.isEmpty()) neueMarke else null
+                // Alles Offene kommt wieder dran, sonst hielte ein Lauf ohne vollständige Prüfung es für erledigt.
+                gedaechtnis.nachholen = meldungen.filter { it.art.offen }.map { it.pfad }.toSet()
                 if (darfErsetzen) gedaechtnis.freigegebeneErsetzungen = 0
             }
         } catch (_: Abgebrochen) {
@@ -184,12 +186,16 @@ class Abgleich(
 
     private fun raeumeTeileAuf(gebraucht: List<Eintrag>) {
         val nachPfad = gebraucht.associateBy { it.pfad }
-        val behalten = HashSet<String>()
+        // Was gleich neu geschrieben wird, nicht erst löschen: Hält eine tote Verbindung die Datei noch offen, wäre ihr Name danach gesperrt.
+        val behalten = gebraucht.mapTo(HashSet()) { Namen.teilName(it.pfad) }
         for (t in gedaechtnis.teile()) {
             val h = nachPfad[t.pfad]
-            if (h != null && h.groesse == t.groesse && h.zeit == t.zeit) behalten += Namen.teilName(t.pfad) else gedaechtnis.vergissTeil(t.pfad)
+            if (h == null || h.groesse != t.groesse || h.zeit != t.zeit) gedaechtnis.vergissTeil(t.pfad)
         }
-        mitZiel { z -> z.dateinamen(Namen.TEILE).filter { Namen.istTeil(it) && it !in behalten }.forEach(z::entferneTeil) }
+        mitZiel { z -> z.dateinamen(Namen.TEILE).filter { Namen.istTeil(it) && it !in behalten }.forEach { t ->
+            // Hält das NAS nach einem Abriss noch eine Teildatei fest, räumt der nächste Lauf sie weg.
+            try { z.entferneTeil(t) } catch (x: Fehler) { if (x.art.laufweit && x.art != Fehlerart.KEIN_SCHREIBRECHT) throw x }
+        } }
     }
 
     // ---- Inhalt entscheiden lassen ----
@@ -401,6 +407,12 @@ class Abgleich(
         return if (position == h.groesse && quelle.eintrag(h.pfad) == h) md.digest().hex() else null
     }
 
+    private fun pruefsumme(z: Ziel, pfad: String): String {
+        val md = sha256()
+        z.lies(pfad, stopp) { b, n -> md.update(b, 0, n) }
+        return md.digest().hex()
+    }
+
     private fun pruefsumme(teil: Teildatei): String {
         val md = sha256()
         teil.lies(stopp) { b, n -> md.update(b, 0, n) }
@@ -425,8 +437,10 @@ class Abgleich(
             kopie.setzeZeit(s.nas.zeit)
             val ziel = "$fassungen/${s.nas.pfad}"
             legeOrdnerAn(z, ordnerVon(ziel))
-            kopie.fertig(ziel, false)
-            fertig = true
+            try { kopie.fertig(ziel, false); fertig = true } catch (x: Fehler) {
+                // Nach einem Abriss liegt die Fassung schon vom ersten Versuch dieses Laufs dort.
+                if (x.art != Fehlerart.NAME_BELEGT || pruefsumme(z, ziel) != sha) throw x
+            }
             if (z.eintrag(s.nas.pfad).let { it?.groesse != s.nas.groesse || it.zeit != s.nas.zeit }) return "geändert"
             return sha
         } finally {
@@ -490,6 +504,8 @@ class Abgleich(
     private fun <T> verteile(arbeit: List<T>, verbindungen: Int, pfad: (T) -> String, tu: (Ziel, T) -> Unit) {
         val offen = ConcurrentLinkedQueue(arbeit)
         val ende = AtomicReference<Throwable>()
+        /** Trennt eine einzelne gesperrte Datei vom fehlenden Recht für den ganzen Zielordner. */
+        fun darfSonstSchreiben() = try { mitZiel { it.pruefeSchreibrecht() }; true } catch (x: Fehler) { if (x.art == Fehlerart.KEIN_SCHREIBRECHT) false else throw x }
         fun eine(a: T) {
             var versuch = 0
             while (true) {
@@ -497,7 +513,7 @@ class Abgleich(
                     return mitZiel { z -> tu(z, a) }
                 } catch (x: Fehler) {
                     if (x.art == Fehlerart.NAME_BELEGT) { meldungen += Meldung(pfad(a), Meldungsart.BELEGT, x.message!!); return }
-                    if (!x.art.laufweit) { meldungen += Meldung(pfad(a), Meldungsart.FEHLER, x.message!!); return }
+                    if (!x.art.laufweit || x.art == Fehlerart.KEIN_SCHREIBRECHT && darfSonstSchreiben()) { meldungen += Meldung(pfad(a), Meldungsart.FEHLER, x.message!!); return }
                     if (x.art !in NEU_VERBINDEN || versuch >= takt.wiederverbinden.size) throw x
                     // Bei einem Abriss sind meist auch die gerade unbenutzten Verbindungen tot.
                     schliesseFreie()

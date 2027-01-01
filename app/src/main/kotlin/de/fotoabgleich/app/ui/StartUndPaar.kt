@@ -99,7 +99,7 @@ class Starter(private val app: FotoApp) {
 }
 
 /** Stand der Sicherung, Fortschritt und der passende Knopf. */
-@Composable private fun PaarStand(app: FotoApp, weg: Weg, p: Ordnerpaar, laeuft: Boolean, f: Fortschritt?, start: Starter) {
+@Composable private fun PaarStand(app: FotoApp, weg: Weg, p: Ordnerpaar, laeuft: Boolean, f: Fortschritt?, start: Starter, aufPaarSeite: Boolean = false) {
     val letzter by app.lade(p.id) { it.ablage.letzterLauf(p.id) }
     val offen by app.lade(p.id, weg.besuch, laeuft) { if (laeuft) null else it.laeufer.offen(p) }
     if (laeuft) {
@@ -116,7 +116,7 @@ class Starter(private val app: FotoApp) {
     }
     Knoepfe {
         if (!p.bestaetigt) Hauptknopf("Vorschau ansehen") { weg.zu(Seite.Vorschau(p.id)) }
-        else if (letzter?.bericht?.ergebnis == Ergebnis.ERSETZEN_OFFEN) Hauptknopf("Ansehen und entscheiden") { weg.zu(Seite.Paar(p.id)) }
+        else if (letzter?.bericht?.ergebnis == Ergebnis.ERSETZEN_OFFEN && !aufPaarSeite) Hauptknopf("Ansehen und entscheiden") { weg.zu(Seite.Paar(p.id)) }
         else Hauptknopf("Abgleichen") { start(listOf(p.id)) }
     }
 }
@@ -143,7 +143,7 @@ class Starter(private val app: FotoApp) {
         if (ersetzenOffen > 0 && id !in aktiv) item {
             Hinweis("$ersetzenOffen Dateien, die schon auf dem NAS liegen, haben sich auf dem Handy geändert. Das sind ungewöhnlich viele. Beim Ersetzen bewahrt die App die bisherigen Fassungen auf dem NAS auf.", "Ersetzen erlauben", { ersetzen = true }, "Dateien ansehen" to { laeufe?.firstOrNull()?.let { weg.zu(Seite.LaufDetail(it.id)) } ?: Unit })
         }
-        item { PaarStand(app, weg, p, id in aktiv, aktiv[id], start); HorizontalDivider() }
+        item { PaarStand(app, weg, p, id in aktiv, aktiv[id], start, aufPaarSeite = true); HorizontalDivider() }
         item { Zeile("Auf dem Handy", handyText(p.handyOrdner)) }
         item { Zeile("Auf dem NAS", nasText(konto, p.nasOrdner)) }
         item { Zeile("Zeitplan", p.zeitplan.text() + (if (p.zeitplan != null && p.nurBeimLaden) ", nur beim Laden" else "") + (if (p.zeitplan != null && p.wlans.isNotEmpty()) ", nur im WLAN ${p.wlans.joinToString(" oder ")}" else "")) }

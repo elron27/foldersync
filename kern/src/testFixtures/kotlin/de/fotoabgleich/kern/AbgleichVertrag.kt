@@ -343,4 +343,45 @@ abstract class AbgleichVertrag {
     @Test fun `leere Datei und Blockgrenzen`() { val d = listOf(0, 1, 65_535, 65_536, 1_048_575, 1_048_576, 1_048_577, 4_000_000, 9_000_001).associate { "$it.bin" to foto("$it.bin", inhalt(it)) }; abgleich().erfolgreich(); d.forEach { (p, b) -> assertContentEquals(b, lies(p), p) } }
     @Test fun `Ordner am Ziel mit dem Namen der Datei wird gemeldet`() { foto("a.jpg"); foto("b.jpg"); File(nas, "a.jpg").mkdir(); val r = abgleich(); assertEquals(1, r.dateien); assertEquals(Meldungsart.BELEGT, r.meldungen.single { it.pfad == "a.jpg" }.art) }
     @Test fun `Ordner von Synology und der App werden nicht gelistet`() { amNas("@eaDir/a.jpg/x", inhalt(5)); amNas("unter/${Namen.ORDNER}/x", inhalt(5)); amNas("ok.jpg", inhalt(5)); art().verbinde().use { z -> assertEquals(listOf("ok.jpg"), z.liste { false }.map { it.pfad }) } }
+
+    /** Eine Quelle mit Medienindex, der nur [geaendert] nennt. */
+    private open inner class MitIndex(val geaendert: Set<String> = emptySet()) : OrdnerQuelle(handy) { override fun marke(): String? = "1"; override fun geaendertSeit(marke: String): Aenderungen? = Aenderungen(geaendert) }
+
+    @Test fun `ein vergebener Name bleibt auch im schnellen Abgleich offen`() {
+        foto("a.jpg", inhalt(100)); amNas("a.jpg", inhalt(200))
+        assertEquals(Ergebnis.UNVOLLSTAENDIG, abgleich(quelle = MitIndex()).ergebnis)
+        val r = abgleich(voll = false, quelle = MitIndex()); assertFalse(r.vollstaendigGeprueft); assertEquals(Ergebnis.UNVOLLSTAENDIG, r.ergebnis)
+    }
+
+    @Test fun `nach einem nicht lesbaren Ordner prueft der naechste Abgleich wieder alles`() {
+        foto("a.jpg"); val kaputt = object : OrdnerQuelle(handy) {
+            override fun marke() = "1"; override fun geaendertSeit(marke: String) = Aenderungen(emptySet())
+            override fun liste(stopp: () -> Boolean) = super.liste(stopp).let { Auflistung(it.dateien.filter { e -> e.pfad != "b/x.jpg" }, it.unfertig, listOf(Meldung("b", Meldungsart.FEHLER, "nicht lesbar"))) }
+        }
+        val d = foto("b/x.jpg"); assertEquals(Ergebnis.UNVOLLSTAENDIG, abgleich(quelle = kaputt).ergebnis)
+        val r = abgleich(voll = false, quelle = MitIndex()).erfolgreich(); assertTrue(r.vollstaendigGeprueft); assertContentEquals(d, lies("b/x.jpg"))
+    }
+
+    @Test fun `ein Abriss an beliebiger Stelle beim Ersetzen wird im selben Lauf geheilt`() {
+        var schritt = 1
+        while (true) {
+            val alt = foto("a$schritt.jpg", inhalt(3000)); abgleich().erfolgreich()
+            val neu = foto("a$schritt.jpg", inhalt(4000), 1_700_000_500_000)
+            val s = Stoerung(schritt, absturz = false, nachher = schritt % 2 == 0)
+            val r = abgleich(stoerung = s)
+            // Beim Verbinden und Auflisten gibt es keinen zweiten Versuch, dort darf der Lauf scheitern. Halb fertig meldet er nie.
+            if (r.ergebnis != Ergebnis.FEHLGESCHLAGEN) { r.erfolgreich(); assertContentEquals(neu, lies("a$schritt.jpg")); assertEquals(1, fassungen().count { it.name == "a$schritt.jpg" && it.readBytes().contentEquals(alt) }, "Schritt $schritt") }
+            if (!s.ausgeloest) break
+            abgleich().erfolgreich(); gedaechtnis.leere(); nas.walkBottomUp().filter { it.isFile && it.name.startsWith("a") }.forEach { it.delete() }; handy.listFiles()!!.forEach { it.delete() }
+            schritt++
+        }
+        assertTrue(schritt > 15, "$schritt")
+    }
+
+    @Test fun `ein einzelner gesperrter Unterordner haelt die anderen Dateien nicht auf`() {
+        foto("gesperrt/a.jpg"); val d = foto("z.jpg")
+        val art = Verbindungsart { val z = art().verbinde(); object : Ziel by z { override fun ordnerAnlegen(pfad: String) = if (pfad == "gesperrt") throw Fehler(Fehlerart.KEIN_SCHREIBRECHT) else z.ordnerAnlegen(pfad) } }
+        val r = Abgleich(Paar(kennung), OrdnerQuelle(handy), art, gedaechtnis, ruhig).laufe(true)
+        assertEquals(Ergebnis.UNVOLLSTAENDIG, r.ergebnis, r.text); assertTrue("Schreibrecht" in r.grund("gesperrt/a.jpg")); assertContentEquals(d, lies("z.jpg"))
+    }
 }

@@ -215,6 +215,7 @@ class Ablage(context: Context, name: String? = "fotoabgleich.db") : SQLiteOpenHe
     fun gedaechtnis(paarId: Long): Gedaechtnis = PaarGedaechtnis(paarId)
 
     private inner class PaarGedaechtnis(private val paar: Long) : Gedaechtnis {
+        private val filter = frage("SELECT filter FROM paar WHERE id=?", paar) { it.getString(0) }.firstOrNull() ?: ""
         override fun staende() = frage("SELECT pfad, handy_groesse, handy_zeit, nas_pfad, nas_groesse, nas_zeit, sha, fehlt, erneut, handy_weg FROM stand WHERE paar_id=?", paar) {
             Stand(it.getString(0), it.getLong(1), it.getLong(2), it.getString(3), it.getLong(4), it.getLong(5), it.getString(6), it.getInt(7) != 0, it.getInt(8) != 0, it.getInt(9) != 0)
         }
@@ -244,7 +245,8 @@ class Ablage(context: Context, name: String? = "fotoabgleich.db") : SQLiteOpenHe
             set(n) = setze(paar, "freigegeben" to n)
         override var marke: String?
             get() = frage("SELECT marke FROM paar WHERE id=?", paar) { it.getString(0) }.firstOrNull()
-            set(m) = setze(paar, "marke" to m)
+            // Hat der Nutzer während des Laufs die Filter geändert, gilt dessen Marke nicht mehr.
+            set(m) { writableDatabase.update("paar", werte("marke" to m), "id=? AND filter=?", arrayOf("$paar", filter)) }
         override var nachholen: Set<String>
             get() = frage("SELECT pfad FROM nachholen WHERE paar_id=?", paar) { it.getString(0) }.toSet()
             set(pfade) = writableDatabase.transaction { delete("nachholen", "paar_id=?", arrayOf("$paar")); pfade.forEach { insertOrThrow("nachholen", null, werte("paar_id" to paar, "pfad" to it)) } }

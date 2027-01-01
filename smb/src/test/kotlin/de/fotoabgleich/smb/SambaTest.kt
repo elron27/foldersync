@@ -125,6 +125,15 @@ class SambaStoerungTest : AbgleichVertragBasis() {
         assertEquals(Ergebnis.ERFOLGREICH, r.ergebnis); assertContentEquals(d, File(nas, "v.mp4").readBytes()); assertEquals(emptyList(), teile())
     }
 
+    @Test fun `eine tote Verbindung sperrt ihre Teildatei nicht fuer die neue`() {
+        val d = foto("a.jpg", 300_000); val art = SmbArt(Server.zugang(), name)
+        art.verbinde().use { tot -> tot.teildatei(Namen.teilName("a.jpg"), false, 1).use { t ->
+            t.schreibe(0, ByteArray(1000), 1000) {}
+            val r = Abgleich(Paar("k"), OrdnerQuelle(handy), art, gedaechtnis, takt).laufe(true); assertEquals(Ergebnis.ERFOLGREICH, r.ergebnis, r.text + r.meldungen)
+        } }
+        assertContentEquals(d, File(nas, "a.jpg").readBytes())
+    }
+
     @Test @DisplayName("[SR-91b29f/AK-v73w] volles Ziel hält an, entfernt die Teildatei und lässt alles andere unverändert") fun voll() = vollesZiel { }
     @Test @DisplayName("[SR-91b29f/AK-fdfk] mit neuem Platz überträgt der nächste Abgleich den Rest") fun wiederPlatz() = vollesZiel { ordner ->
         File(ordner, "ballast").delete()

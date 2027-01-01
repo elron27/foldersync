@@ -72,7 +72,7 @@ interface Teildatei : Closeable {
     val block: Int
     /** Schreibt ab [position]. [bestaetigt] erfährt, bis wohin lückenlos alles angekommen ist. */
     fun schreibe(position: Long, puffer: ByteArray, laenge: Int, bestaetigt: (Long) -> Unit)
-    /** Wartet, bis alles angekommen ist. */
+    /** Wartet, bis alles angekommen ist und einen Stromausfall am Ziel übersteht. */
     fun warte()
     fun lies(stopp: () -> Boolean, nimm: (ByteArray, Int) -> Unit)
     fun setzeZeit(ms: Long)

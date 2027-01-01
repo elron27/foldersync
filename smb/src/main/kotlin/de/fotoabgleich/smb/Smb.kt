@@ -205,7 +205,8 @@ class SmbZiel internal constructor(zugang: Zugang, ordner: String, oeffne: (Stri
         require(Namen.istTeil(name))
         val datei = share.openFile(
             voll("${Namen.TEILE}/$name"), EnumSet.of(AccessMask.GENERIC_READ, AccessMask.GENERIC_WRITE, AccessMask.DELETE), null,
-            EnumSet.of(SMB2ShareAccess.FILE_SHARE_READ), if (fortsetzen) SMB2CreateDisposition.FILE_OPEN_IF else SMB2CreateDisposition.FILE_OVERWRITE_IF,
+            // Nach einem Abriss hält das NAS die Datei oft noch minutenlang für die tote Verbindung offen. Das darf die neue nicht aussperren.
+            EnumSet.allOf(SMB2ShareAccess::class.java), if (fortsetzen) SMB2CreateDisposition.FILE_OPEN_IF else SMB2CreateDisposition.FILE_OVERWRITE_IF,
             EnumSet.of(SMB2CreateOptions.FILE_NON_DIRECTORY_FILE)
         )
         SmbTeildatei(datei, voraus)
@@ -230,7 +231,7 @@ class SmbZiel internal constructor(zugang: Zugang, ordner: String, oeffne: (Stri
             if (n != u.laenge) throw Fehler(Fehlerart.DATEI, "nur $n von ${u.laenge} Byte geschrieben")
             u.bestaetigt(u.bis)
         }
-        override fun warte() = smb { while (unterwegs.isNotEmpty()) warteAufErsten() }
+        override fun warte() = smb { while (unterwegs.isNotEmpty()) warteAufErsten(); datei.flush() }
         override fun lies(stopp: () -> Boolean, nimm: (ByteArray, Int) -> Unit) = smb { liesVoraus(datei, groesse, voraus, stopp, nimm) }
         override fun setzeZeit(ms: Long) = smb {
             val nicht = FileBasicInformation.DONT_SET

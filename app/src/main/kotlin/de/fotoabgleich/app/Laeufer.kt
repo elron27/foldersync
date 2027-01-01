@@ -58,13 +58,13 @@ class Laeufer(private val app: FotoApp) {
     fun laufeAlle(paare: List<Long>, anlass: Anlass, n: Network?, laedt: Boolean = false, stopp: () -> Boolean) {
         val runde = alleAbbrechen
         // Alle vormerken, damit sie in der Oberfläche als wartend erscheinen und einzeln abbrechbar sind.
-        val meine = synchronized(belegt) { paare.distinct().filter { it !in belegt }.onEach { belegt[it] = false } }
+        val meine = synchronized(belegt) { paare.distinct().filter { it !in belegt }.onEach { belegt[it] = false } }.toMutableList()
         _aktiv.update { it + meine.associateWith { null } }
         try {
-            for (id in meine) {
-                if (stopp() || alleAbbrechen != runde) break
-                laufe(id, anlass, n, laedt, stopp)
-                gibFrei(id)
+            while (meine.isNotEmpty() && !stopp() && alleAbbrechen == runde) {
+                laufe(meine.first(), anlass, n, laedt, stopp)
+                // Sofort und genau einmal: Danach kann schon der nächste Start dasselbe Ordnerpaar belegen.
+                gibFrei(meine.removeAt(0))
             }
         } finally { meine.forEach(::gibFrei) }
     }

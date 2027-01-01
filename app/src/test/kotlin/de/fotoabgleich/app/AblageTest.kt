@@ -81,6 +81,10 @@ class AblageTest : AppTest() {
         app.ablage.speichere(app.ablage.paar(id)!!.copy(nurBeimLaden = true)); assertEquals("m", app.ablage.gedaechtnis(id).marke)
         app.ablage.speichere(app.ablage.paar(id)!!.copy(filter = listOf(Filter(Filterart.ENDUNG, "x", true)))); assertNull(app.ablage.gedaechtnis(id).marke)
     }
+    @Test fun `ein laufender Abgleich setzt nach geaendertem Filter keine alte Marke`() {
+        val id = paar("A"); val imLauf = app.ablage.gedaechtnis(id)
+        app.ablage.speichere(app.ablage.paar(id)!!.copy(filter = listOf(Filter(Filterart.ENDUNG, "x", true)))); imLauf.marke = "alt"; assertNull(app.ablage.gedaechtnis(id).marke)
+    }
 
     @Test fun `ein benutztes Konto laesst sich nicht loeschen`() {
         val id = paar("A"); val k = app.ablage.paar(id)!!.kontoId

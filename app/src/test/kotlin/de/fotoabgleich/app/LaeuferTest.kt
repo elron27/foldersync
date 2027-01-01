@@ -76,6 +76,20 @@ class LaeuferTest : AppTest() {
         angehalten(listOf(a, b)) { assertEquals(setOf(a, b), app.laeufer.aktiv.value.keys); app.laeufer.brichAlleAb() }
         assertEquals(Ergebnis.ABGEBROCHEN, letzter(a)!!.ergebnis); assertNull(letzter(b)); assertEquals(emptyList(), amNas("B"))
     }
+    @Test fun `ein neuer Start waehrend einer laufenden Runde bleibt abbrechbar`() {
+        foto("A", "a.jpg"); foto("B", "b.jpg"); val a = paar("A"); val b = paar("B")
+        val inB = CountDownLatch(1); val weiterB = CountDownLatch(1); val inA2 = CountDownLatch(1); val weiterA2 = CountDownLatch(1)
+        beimVerbinden = { when {
+            app.ablage.letzterLauf(b)?.bericht?.ergebnis == Ergebnis.LAEUFT -> { inB.countDown(); weiterB.await(20, TimeUnit.SECONDS) }
+            app.ablage.laeufe(a).size == 2 -> { inA2.countDown(); weiterA2.await(20, TimeUnit.SECONDS) }
+        } }
+        val runde = thread { vonHand(a, b) }; assertTrue(inB.await(20, TimeUnit.SECONDS))
+        val zweiter = thread { vonHand(a) }
+        while (a !in app.laeufer.aktiv.value) Thread.sleep(5)
+        weiterB.countDown(); runde.join(20_000); assertTrue(inA2.await(20, TimeUnit.SECONDS))
+        assertTrue(a in app.laeufer.aktiv.value); vonHand(a); assertEquals(2, app.ablage.laeufe(a).size)
+        app.laeufer.brichAb(a); weiterA2.countDown(); zweiter.join(20_000); assertEquals(Ergebnis.ABGEBROCHEN, letzter(a)!!.ergebnis)
+    }
     @Test fun SR_fbd91d_AK_qk4j_ein_Lauf_mit_Fehlern_aendert_den_letzten_vollstaendigen_Abgleich_nicht() {
         foto("A", "a.jpg"); val a = paar("A"); vonHand(a); val zuvor = app.ablage.paar(a)!!.zuletztVollstaendig!!
         jetzt += STUNDE; foto("A", "b.jpg"); nasAus(); vonHand(a)
