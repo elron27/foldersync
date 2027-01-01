@@ -26,6 +26,9 @@ class OrdnerZiel(private val wurzel: File) : Ziel {
         while (true) { if (stopp()) throw Abgebrochen(); val n = ein.read(p); if (n < 0) break; nimm(p, n) }
     }
     override fun entferneTeil(name: String) { require(Namen.istTeil(name)); f("${Namen.TEILE}/$name").delete() }
+    override fun unterordner(pfad: String) = f(pfad).listFiles().orEmpty().filter { it.isDirectory && !Namen.nasOrdnerAuslassen(it.name) }.map { it.name }.sorted()
+    override fun pruefeSchreibrecht() { if (!wurzel.canWrite()) throw Fehler(Fehlerart.KEIN_SCHREIBRECHT) }
+    override val verfahren = "Ordner"
     override fun close() = Unit
     override fun teildatei(name: String, fortsetzen: Boolean, voraus: Int): Teildatei {
         require(Namen.istTeil(name))

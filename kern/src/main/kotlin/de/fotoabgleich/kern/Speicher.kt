@@ -56,6 +56,14 @@ interface Ziel : Closeable {
      */
     fun teildatei(name: String, fortsetzen: Boolean, voraus: Int): Teildatei
     fun entferneTeil(name: String)
+
+    // Für das Einrichten:
+    /** Namen der direkten Unterordner für die Ordnerauswahl, ohne Ordner der App und des NAS. */
+    fun unterordner(pfad: String): List<String>
+    /** Wirft [Fehlerart.KEIN_SCHREIBRECHT], wenn sich hier keine Datei anlegen lässt. Lässt nichts zurück. */
+    fun pruefeSchreibrecht()
+    /** Womit die Verbindung läuft, zum Beispiel "SMB 3.1.1". */
+    val verfahren: String
 }
 
 interface Teildatei : Closeable {

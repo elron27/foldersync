@@ -86,6 +86,7 @@ class SmbZiel internal constructor(zugang: Zugang, ordner: String, oeffne: (Stri
     /** Mehr als der Server je Anfrage annimmt, würde smbj still kürzen. */
     private val block: Int
     val dialekt: String
+    override val verfahren get() = dialekt.replaceFirst('_', ' ').replace('_', '.')
 
     init {
         val sockets = Sockets(oeffne)
@@ -157,8 +158,7 @@ class SmbZiel internal constructor(zugang: Zugang, ordner: String, oeffne: (Stri
         ergebnis
     }
 
-    /** Für die Ordnerauswahl. */
-    fun unterordner(pfad: String): List<String> = smb {
+    override fun unterordner(pfad: String): List<String> = smb {
         direkteEintraege(pfad).filter { it.fileAttributes.hat(FileAttributes.FILE_ATTRIBUTE_DIRECTORY) && !Namen.nasOrdnerAuslassen(it.fileName) }
             .map { it.fileName }.sortedBy { it.lowercase() }
     }
@@ -179,10 +179,9 @@ class SmbZiel internal constructor(zugang: Zugang, ordner: String, oeffne: (Stri
     override fun freierPlatz(): Long = smb { share.shareInformation.freeSpace }
 
     /**
-     * Prüft das Schreibrecht im Ordner, ohne etwas zurückzulassen: Die Probedatei verschwindet beim Schließen,
-     * auch wenn die Verbindung dabei abreißt.
+     * Die Probedatei verschwindet beim Schließen, auch wenn die Verbindung dabei abreißt.
      */
-    fun pruefeSchreibrecht() = smb {
+    override fun pruefeSchreibrecht() = smb {
         val probe = voll(".fotoabgleich-probe-" + System.nanoTime())
         share.openFile(
             probe, EnumSet.of(AccessMask.GENERIC_WRITE, AccessMask.DELETE), null, EnumSet.noneOf(SMB2ShareAccess::class.java),

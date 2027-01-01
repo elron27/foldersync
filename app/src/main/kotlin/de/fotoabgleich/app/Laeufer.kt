@@ -1,0 +1,166 @@
+package de.fotoabgleich.app
+
+import android.net.Network
+import de.fotoabgleich.kern.Abgebrochen
+import de.fotoabgleich.kern.Abgleich
+import de.fotoabgleich.kern.Bericht
+import de.fotoabgleich.kern.Ergebnis
+import de.fotoabgleich.kern.Fehler
+import de.fotoabgleich.kern.Fehlerart
+import de.fotoabgleich.kern.Fortschritt
+import de.fotoabgleich.kern.Phase
+import de.fotoabgleich.kern.Quelle
+import de.fotoabgleich.kern.Verbindungsart
+import de.fotoabgleich.kern.Vollpruefung
+import de.fotoabgleich.kern.Vorschau
+import de.fotoabgleich.kern.Takt
+import de.fotoabgleich.kern.Zeitplan
+import de.fotoabgleich.kern.netzErlaubt
+import de.fotoabgleich.kern.nichtUebertragen
+import de.fotoabgleich.smb.SmbArt
+import de.fotoabgleich.smb.Zugang
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.update
+import java.io.File
+import java.time.Instant
+import java.time.LocalTime
+import java.time.ZoneId
+import java.util.concurrent.Semaphore
+import java.util.concurrent.TimeUnit
+
+/** Führt Abgleiche aus, egal ob von Hand oder nach Zeitplan. Es läuft immer nur einer, weitere warten. */
+class Laeufer(private val app: FotoApp) {
+    /** Je Ordnerpaar der Fortschritt. null bedeutet: wartet auf einen anderen Abgleich. */
+    private val _aktiv = MutableStateFlow<Map<Long, Fortschritt?>>(emptyMap())
+    val aktiv: StateFlow<Map<Long, Fortschritt?>> = _aktiv
+
+    /**
+     * Die Sperre je Ordnerpaar lebt nur im Arbeitsspeicher. Stirbt der Prozess, ist sie weg und hindert niemanden.
+     * Der Wert sagt, ob der Nutzer abgebrochen hat.
+     */
+    private val belegt = HashMap<Long, Boolean>()
+    private val strang = Semaphore(1, true)
+    @Volatile private var alleAbbrechen = 0
+
+    internal var quelleFuer: (File) -> Quelle = { HandyQuelle(app, it) }
+    internal var netz = Netzwerk(app)
+    internal var verbindung: (Zugang, String, Network) -> Verbindungsart = { z, ordner, n -> SmbArt(z, ordner, netz.oeffne(n)) }
+    internal var takt = Takt()
+    internal var uhr: () -> Long = System::currentTimeMillis
+    internal var zone: () -> ZoneId = ZoneId::systemDefault
+
+    fun brichAb(paarId: Long) = synchronized(belegt) { if (paarId in belegt) belegt[paarId] = true }
+    /** Beendet auch die Ordnerpaare, die in derselben Runde noch nicht an der Reihe waren. */
+    fun brichAlleAb() = synchronized(belegt) { alleAbbrechen++; belegt.keys.toList().forEach { belegt[it] = true } }
+
+    /** Gleicht [paare] nacheinander ab. */
+    fun laufeAlle(paare: List<Long>, anlass: Anlass, n: Network?, laedt: Boolean = false, stopp: () -> Boolean) {
+        val runde = alleAbbrechen
+        // Alle vormerken, damit sie in der Oberfläche als wartend erscheinen und einzeln abbrechbar sind.
+        val meine = synchronized(belegt) { paare.distinct().filter { it !in belegt }.onEach { belegt[it] = false } }
+        _aktiv.update { it + meine.associateWith { null } }
+        try {
+            for (id in meine) {
+                if (stopp() || alleAbbrechen != runde) break
+                laufe(id, anlass, n, laedt, stopp)
+                gibFrei(id)
+            }
+        } finally { meine.forEach(::gibFrei) }
+    }
+    private fun gibFrei(id: Long) { synchronized(belegt) { belegt.remove(id) }; _aktiv.update { it - id } }
+
+    private fun laufe(id: Long, anlass: Anlass, n: Network?, laedt: Boolean, systemStopp: () -> Boolean) {
+        fun vomNutzer() = synchronized(belegt) { belegt[id] == true }
+        val stopp = { systemStopp() || vomNutzer() }
+        while (!strang.tryAcquire(200, TimeUnit.MILLISECONDS)) if (stopp()) return
+        try {
+            if (stopp()) return
+            val paar = app.ablage.paar(id) ?: return
+            val beginn = uhr()
+            val voll = anlass == Anlass.HAND || Vollpruefung.jetztVoll(beginn, paar.zuletztGeprueft, laedt)
+            val lauf = app.ablage.beginneLauf(paar, anlass, voll, beginn)
+            _aktiv.update { it + (id to Fortschritt(Phase.VERBINDEN)) }
+            val b = try {
+                val art = artFuer(paar.kontoId, paar.nasOrdner, n)
+                Abgleich(paar.fuerKern(), quelleFuer(File(paar.handyOrdner)), art, app.ablage.gedaechtnis(id), takt, uhr, stopp) { f -> _aktiv.update { it + (id to f) } }.laufe(voll)
+            } catch (x: Fehler) { Bericht(beginn, false, Ergebnis.FEHLGESCHLAGEN, fehlerart = x.art, text = x.message!!) }
+            val unterbrochen = b.ergebnis == Ergebnis.ABGEBROCHEN && !vomNutzer()
+            val bericht = if (b.ergebnis != Ergebnis.ABGEBROCHEN) b else b.copy(text = if (unterbrochen) Ablage.TEXT_UNTERBROCHEN else "Vom Nutzer abgebrochen")
+            app.ablage.beendeLauf(lauf, id, bericht, unterbrochen)
+            app.meldungen.nachLauf(paar, lauf, bericht)
+        } finally { strang.release() }
+    }
+
+    /** Wird von der Zeitsteuerung regelmäßig gerufen und gleicht ab, was gerade an der Reihe ist. */
+    fun laufeFaellige(n: Network?, laedt: Boolean, stopp: () -> Boolean) = laufeAlle(faellige(n, laedt), Anlass.ZEITPLAN, n, laedt, stopp)
+
+    internal fun faellige(n: Network?, laedt: Boolean): List<Long> {
+        val hier = netz.beschreibe(n)
+        val jetzt = uhr()
+        return app.ablage.paare().filter { p ->
+            val plan = p.zeitplan
+            plan != null && p.bestaetigt && (laedt || !p.nurBeimLaden) && netzErlaubt(hier, p.wlans) && anDerReihe(p, plan, jetzt, laedt)
+        }.map { it.id }
+    }
+
+    private fun anDerReihe(p: Ordnerpaar, plan: Zeitplan, jetzt: Long, laedt: Boolean): Boolean {
+        val letzter = app.ablage.letzterLauf(p.id, Anlass.ZEITPLAN)
+        // Die seltene Prüfung aller Dateien wartet nicht auf den nächsten Termin, sobald das Handy lädt.
+        if (letzter != null && laedt && Vollpruefung.faellig(jetzt, p.zuletztGeprueft) && jetzt - letzter.bericht.beginn >= NEUER_VERSUCH_MS) return true
+        val start = letzter?.takeIf { l ->
+            !l.unterbrochen && !(l.bericht.fehlerart in NAS_WEG && jetzt - l.bericht.beginn >= NEUER_VERSUCH_MS)
+        }
+        return plan.faellig(Instant.ofEpochMilli(jetzt), start?.let { Instant.ofEpochMilli(it.bericht.beginn) }, Instant.ofEpochMilli(p.zeitplanSeit), zone())
+    }
+
+    /** Termine ohne Abgleich in den letzten 30 Tagen. Bei stündlichem Zeitplan zählen nur ganze Tage ohne Abgleich. */
+    fun ausgeblieben(p: Ordnerpaar): List<Instant> {
+        val plan = when (val z = p.zeitplan ?: return emptyList()) { Zeitplan.Stuendlich -> Zeitplan.Taeglich(LocalTime.MIDNIGHT); is Zeitplan.Taeglich -> z }
+        val seit = maxOf(p.zeitplanSeit, uhr() - 30 * 24 * 3_600_000L)
+        return plan.ausgeblieben(Instant.ofEpochMilli(uhr()), app.ablage.startsNachZeitplan(p.id, seit).map(Instant::ofEpochMilli), Instant.ofEpochMilli(seit), zone())
+    }
+
+    // ---- Für die Oberfläche, jeweils im Hintergrund zu rufen ----
+
+    private fun artFuer(kontoId: Long, ordner: String, n: Network?): Verbindungsart {
+        val k = app.ablage.konto(kontoId) ?: throw Fehler(Fehlerart.INTERN, "Das Konto fehlt")
+        val passwort = app.ablage.passwort(kontoId)?.let(app.tresor::entschluessele) ?: throw Fehler(Fehlerart.PASSWORT_FEHLT)
+        return artFuer(k, passwort, ordner, n)
+    }
+    private fun artFuer(k: Konto, passwort: String, ordner: String, n: Network?): Verbindungsart {
+        // Ohne dieses Recht antwortet das NAS scheinbar einfach nicht. Die wahre Ursache muss vorher auffallen.
+        if (!app.darfLokalesNetz()) throw Fehler(Fehlerart.BERECHTIGUNG_NETZ)
+        return verbindung(Zugang(k.adresse, k.port, k.freigabe, k.benutzer, passwort), ordner, n ?: throw Fehler(Fehlerart.NICHT_ERREICHBAR, "kein WLAN"))
+    }
+
+    /** Gibt das Verfahren zurück oder wirft den Grund. Ohne [passwort] gilt das gespeicherte. */
+    fun teste(k: Konto, passwort: String?): String {
+        val art = if (passwort != null) artFuer(k, passwort, "", netz.wlan()) else artFuer(k, app.ablage.passwort(k.id)?.let(app.tresor::entschluessele) ?: throw Fehler(Fehlerart.PASSWORT_FEHLT), "", netz.wlan())
+        return art.verbinde().use { z -> z.pruefeSchreibrecht(); z.verfahren }
+    }
+    fun nasOrdner(kontoId: Long, pfad: String): List<String> = artFuer(kontoId, "", netz.wlan()).verbinde().use { it.unterordner(pfad) }
+    fun neuerNasOrdner(kontoId: Long, pfad: String) = artFuer(kontoId, "", netz.wlan()).verbinde().use { it.ordnerAnlegen(pfad) }
+
+    /** Legt die Markerdatei an und speichert erst danach. */
+    fun legeAn(p: Ordnerpaar, uebernehmen: Boolean): Long {
+        artFuer(p.kontoId, p.nasOrdner, netz.wlan()).verbinde().use { Abgleich.richteEin(it, p.kennung, uebernehmen) }
+        return app.ablage.speichere(p, uhr())
+    }
+
+    fun vorschau(p: Ordnerpaar, stopp: () -> Boolean): Vorschau = try {
+        Abgleich(p.fuerKern(), quelleFuer(File(p.handyOrdner)), artFuer(p.kontoId, p.nasOrdner, netz.wlan()), app.ablage.gedaechtnis(p.id), takt, uhr, stopp).vorschau()
+    } catch (_: Abgebrochen) { Vorschau(emptyList(), emptyList(), emptyList(), 0) }
+
+    /** Wie viele Dateien auf dem Handy noch nicht abgeglichen sind. null, wenn das Handy den Ordner nicht hergibt. */
+    fun offen(p: Ordnerpaar): Int? {
+        val q = quelleFuer(File(p.handyOrdner))
+        if (q.hindernis() != null) return null
+        return nichtUebertragen(q.liste { false }, p.filter, app.ablage.gedaechtnis(p.id).staende())
+    }
+
+    companion object {
+        const val NEUER_VERSUCH_MS = 3 * 3_600_000L
+        private val NAS_WEG = setOf(Fehlerart.NICHT_ERREICHBAR, Fehlerart.VERBINDUNG_WEG)
+    }
+}
