@@ -1,0 +1,12 @@
+reqseq-workspace: 1
+name: Foldersync
+repositories:
+  - name: foldersync
+    url: https://github.com/elron27/foldersync
+    main: true
+metamodel:
+  repository: foldersync
+  path: metamodel
+evidence:
+  - repository: foldersync
+    path: evidence

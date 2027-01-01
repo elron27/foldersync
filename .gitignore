@@ -1,0 +1,24 @@
+*.reqseq-tmp
+.reqseq/local.yaml
+
+# Android und Gradle
+.gradle/
+build/
+.kotlin/
+.cxx/
+.externalNativeBuild/
+captures/
+*.apk
+*.aab
+*.ap_
+*.dex
+*.class
+*.iml
+.idea/
+local.properties
+
+# Geheimnisse und lokale Einstellungen
+.env
+*.jks
+*.keystore
+.claude/settings.local.json
