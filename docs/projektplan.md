@@ -26,6 +26,7 @@ Verbindung und Einstellungen: siehe [Messwerte und Empfehlung](messwerte.md) und
 - [ ] Am Handy messen: Geschwindigkeit (SR-25fdaf), 20.000 Dateien (SR-48495c, SR-ccff15), Aufnahmeort per USB-Vergleich (SR-4ae884), Netzwerkverkehr (SR-21f558, SR-3a848a), Update mit Dialog (SR-3a848a, SR-737244)
 - [ ] 7 Tage ohne Öffnen der App am Honor-Handy, mit der Einstellung App-Start (SR-dd047d)
 - [ ] Besitzer entscheidet: Belegt eine andere Datei auf dem NAS den Namen, meldet die App das bisher nur ([Thread](https://claude.ai/code/project/chan_01LpmUNpbWdGgLmgyg6v21Ww?thread=cmsg_01LpmUNpbWdGgLmgyg6v21WwScCnYdwB8yfckqWrYm2swn))
+- [ ] Besitzer entscheidet: Ohne die Einstellung „Nur in bestimmten WLANs“ meldet sich der Zeitplan in jedem WLAN ohne Volumenbegrenzung an der gespeicherten NAS-Adresse an. In einem fremden WLAN könnte ein Angreifer diese Anmeldung mitschneiden. Vorschlag: das Heim-WLAN beim Einrichten abfragen ([Thread](https://claude.ai/code/project/chan_01LpmUNpbWdGgLmgyg6v21Ww?thread=cmsg_01LpmUNpbWdGgLmgyg6v21WwScCnYdwB8yfckqWrYm2swn))
 
 ## 2 Beide Richtungen
 - [ ] Alle Anforderungen aus dem Paket PKG-cdece3 umsetzen und testen (Entscheidung D-95218c)
