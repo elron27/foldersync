@@ -20,8 +20,15 @@ Verbindung und Einstellungen: siehe [Messwerte und Empfehlung](messwerte.md) und
 
 - [x] Vier Entwürfe für die Oberfläche zeichnen, je vier Ansichten, hell und dunkel
 - [x] Besitzer hat die Mischung aus A (Klartext) und C (Strecke) gewählt: [Projekt-Thread](https://claude.ai/code/project/chan_01LpmUNpbWdGgLmgyg6v21Ww?thread=cmsg_01LpmUNpbWdGgLmgyg6v21Ww4Gc57iJW5cxEWeaiAhVn4n), [Entwürfe](https://claude.ai/artifact/AcdY5YQsxQNvpFiehcuAHA)
-- [ ] Gewählten Entwurf in der App umsetzen: Startseite mit Ordnerzeilen und Richtungspfeilen, laufender Abgleich, Verlauf, Einrichten, Warnung, je hell und dunkel
-- [ ] Alle Anforderungen aus dem Paket PKG-d62762 umsetzen und testen
+- [x] Anforderungen aus dem Paket PKG-d62762 umsetzen und ohne Handy testen ([README](../README.md)). Neue Umgebungsvariablen: `APP_KEYSTORE`, `APP_KEYSTORE_PASSWORT`, `SMB_WLAN_PORT`, `BILDER_ORDNER`
+- [x] Den gewählten Entwurf einbauen: Farbfeld mit Zustand, eine Strecke je Ordner, Verlauf mit den angekommenen Fotos, Ordnerpaar als Satz
+- [ ] Besitzer gibt die Bildschirmfotos der neuen Oberfläche frei ([Thread](https://claude.ai/code/project/chan_01LpmUNpbWdGgLmgyg6v21Ww?thread=cmsg_01LpmUNpbWdGgLmgyg6v21WwScCnYdwB8yfckqWrYm2swn))
+- [ ] Eingabe des Besitzers: App am Handy installieren, Rechte erteilen, NAS-Passwort eintippen ([Thread](https://claude.ai/code/project/chan_01LpmUNpbWdGgLmgyg6v21Ww?thread=cmsg_01LpmUNpbWdGgLmgyg6v21WwScCnYdwB8yfckqWrYm2swn))
+- [ ] Am Handy messen: Geschwindigkeit (SR-25fdaf), 20.000 Dateien (SR-48495c, SR-ccff15), Aufnahmeort per USB-Vergleich (SR-4ae884), Netzwerkverkehr (SR-21f558, SR-3a848a), Update mit Dialog (SR-3a848a, SR-737244)
+- [ ] 7 Tage ohne Öffnen der App am Honor-Handy, mit der Einstellung App-Start (SR-dd047d)
+- [ ] Besitzer entscheidet: Belegt eine andere Datei auf dem NAS den Namen, meldet die App das bisher nur ([Thread](https://claude.ai/code/project/chan_01LpmUNpbWdGgLmgyg6v21Ww?thread=cmsg_01LpmUNpbWdGgLmgyg6v21WwScCnYdwB8yfckqWrYm2swn))
+- [ ] Besitzer entscheidet: Ohne die Einstellung „Nur in bestimmten WLANs“ meldet sich der Zeitplan in jedem WLAN ohne Volumenbegrenzung an der gespeicherten NAS-Adresse an. In einem fremden WLAN könnte ein Angreifer diese Anmeldung mitschneiden. Vorschlag: das Heim-WLAN beim Einrichten abfragen ([Thread](https://claude.ai/code/project/chan_01LpmUNpbWdGgLmgyg6v21Ww?thread=cmsg_01LpmUNpbWdGgLmgyg6v21WwScCnYdwB8yfckqWrYm2swn))
 
 ## 2 Beide Richtungen
+- [ ] Oberfläche ergänzen: Auswahl der Richtung beim Einrichten, Pfeile in beide Richtungen auf der Strecke, Fotos vom NAS im Verlauf
 - [ ] Alle Anforderungen aus dem Paket PKG-cdece3 umsetzen und testen (Entscheidung D-95218c)
