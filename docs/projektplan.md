@@ -33,7 +33,8 @@ Verbindung und Einstellungen: siehe [Messwerte und Empfehlung](messwerte.md) und
 - [x] Androids Hilfsdatei `.nomedia` nicht mehr übertragen, am Handy gefunden
 - [x] Version 1.3 am Handy über 1.1 installiert: Konto, alle Ordnerpaare und der Verlauf sind noch da
 - [x] Geschwindigkeit der Fotos mit Version 1.3 neben dem Router: zum NAS mit Prüfung Median 26,8 MB/s laut App, über die ganze Dauer rund 26,7 (Ziel 25 erreicht, SR-25fdaf/AK-s4pm)
-- [ ] Am Handy messen: automatischer Abgleich ohne vollständige Prüfung (SR-ccff15), Aufnahmeort per USB-Vergleich (SR-4ae884), Netzwerkverkehr (SR-21f558, SR-3a848a), Update mit Dialog (SR-3a848a, SR-737244)
+- [x] Am echten NAS geprüft: 303 Testdateien und ein Testvideo mit Standort haben dieselbe SHA-256 wie auf dem Handy (per USB gebildet), der Standort ist erhalten (SR-4ae884)
+- [ ] Am Handy messen: automatischer Abgleich ohne vollständige Prüfung (SR-ccff15), Netzwerkverkehr (SR-21f558, SR-3a848a), Update mit Dialog (SR-3a848a, SR-737244)
 - [ ] 7 Tage ohne Öffnen der App am Honor-Handy, mit der Einstellung App-Start (SR-dd047d)
 - [x] Besitzer hat entschieden (2.1.2027): kein stündlicher Abgleich nötig, von Hand und beim Anstecken zum Laden reicht. Einstellung „Beim Laden“ gebaut und ohne Handy getestet, bei neuen Ordnerpaaren vorgewählt (SR-3c70f8, SR-fe69c3) ([Thread](https://claude.ai/code/project/chan_01LpmUNpbWdGgLmgyg6v21Ww?thread=cmsg_01LpmUNpbWdGgLmgyg6v21WwEXUmFH6JK7vAQrNjDpyJfM))
 - [x] Besitzer hat die Bilder der Einstellung „Beim Laden“ freigegeben (2.1.2027), Testnachweise eingetragen ([evidence](../evidence/laden-1bdf9a1)) ([Thread](https://claude.ai/code/project/chan_01LpmUNpbWdGgLmgyg6v21Ww?thread=cmsg_01LpmUNpbWdGgLmgyg6v21WwEXUmFH6JK7vAQrNjDpyJfM))
@@ -48,7 +49,7 @@ Verbindung und Einstellungen: siehe [Messwerte und Empfehlung](messwerte.md) und
 - [x] Besitzer gibt die Bildschirmfotos für beide Richtungen frei ([Thread](https://claude.ai/code/project/chan_01LpmUNpbWdGgLmgyg6v21Ww?thread=cmsg_01LpmUNpbWdGgLmgyg6v21WwNB8uictDhapjF3mSPgj9X4))
 - [ ] Besitzer entscheidet: Ist ein Foto auf beiden Seiten geändert, behält die App ohne andere Einstellung beide Fassungen, die zweite heißt dann „Name (NAS).jpg“ oder „Name (Handy).jpg“ (SR-093c09) ([Thread](https://claude.ai/code/project/chan_01LpmUNpbWdGgLmgyg6v21Ww?thread=cmsg_01LpmUNpbWdGgLmgyg6v21WwNB8uictDhapjF3mSPgj9X4))
 - [x] Besitzer hat entschieden (2.1.2027): Ein auf dem NAS verschobenes Foto zieht auf dem Handy mit um. Umgesetzt und ohne Handy getestet (SR-36c78f) ([evidence](../evidence/verschieben-2879621)) ([Thread](https://claude.ai/code/project/chan_01LpmUNpbWdGgLmgyg6v21Ww?thread=cmsg_01LpmUNpbWdGgLmgyg6v21WwNB8uictDhapjF3mSPgj9X4))
-- [ ] Am Handy prüfen, zuerst mit einem Testordner: auf dem NAS verschobene Fotos und umbenannte Ordner, auch in der Galerie (SR-36c78f)
+- [x] Am Handy mit Version 1.6 und Testbildern geprüft: auf dem NAS verschobene Fotos und ein umbenannter Ordner ziehen auf dem Handy mit um, ohne neue Übertragung und ohne Doppelte, auch in der Galerie. 8 verschobene Bilder danach bytegleich (SR-36c78f)
 - [x] Am Handy mit Version 1.3 geprüft, nur mit Testbildern: zweimal 100 Bilder vom NAS geholt, alle 200 mit derselben SHA-256 wie das Original. Die 100 in einem Ordner ohne `.nomedia` stehen im Medienindex der Galerie. Ein danach auf dem Handy dazugelegtes Bild ging zum NAS
 - [x] Geschwindigkeit vom NAS zum Handy neben dem Router, Version 1.3, drei Läufe zu je rund 100 Bildern: 36,9, 60,2 und 55,3 MB/s laut App. Am Arbeitsplatz waren es nur rund 4,5, dort bremst die Verbindung
 - [x] Am Handy gefunden und behoben: „Neuer Ordner“ fehlte auf der obersten Ebene, lange Ordnernamen brachen mitten im Wort um, der Hinweis zum Akku klebte am Kopf
@@ -61,4 +62,5 @@ Verbindung und Einstellungen: siehe [Messwerte und Empfehlung](messwerte.md) und
 - [x] Anforderungen aus dem Paket PKG-249315 umsetzen und ohne Handy testen (Entscheidung D-86880c)
 - [x] Besitzer hat die Bildschirmfotos freigegeben (2.1.2027) und bestätigt, dass SR-598716, SR-eecc89 und SR-093c09 trotz der geänderten Entscheidung D-95218c unverändert gelten ([Thread](https://claude.ai/code/project/chan_01LpmUNpbWdGgLmgyg6v21Ww?thread=cmsg_01LpmUNpbWdGgLmgyg6v21WwFo2EPTxUPjCA47DgaB8Rk9))
 - [x] Am Handy mit Version 1.5 und Testbildern geprüft: auf dem Handy gelöschte Fotos landen auf dem NAS im Papierkorb (SR-b47113), eines ließ sich zurückholen (SR-0d6791), vor dem Leeren eines Ordners fragt die App (SR-b2d43c). Auf dem NAS blieb kein leerer Ordner zurück
-- [ ] Am Handy und am echten NAS prüfen, zuerst mit einem Testordner: direkt auf dem NAS gelöschte Fotos und die 30-Tage-Frist
+- [x] Am echten NAS geprüft: ein dort gelöschtes Foto kommt auf dem Handy in den Papierkorb
+- [ ] Die 30-Tage-Frist des Papierkorbs am echten Gerät erleben
