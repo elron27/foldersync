@@ -93,6 +93,7 @@ class Starter(private val app: FotoApp) {
     val konto by app.lade(paar?.kontoId) { a -> paar?.let { a.ablage.konto(it.kontoId) } }
     val laeufe by app.lade(id) { it.ablage.laeufe(id, 5) }
     val fehlt by app.lade(id) { it.ablage.fehlendeAmNas(id) }
+    val korb by app.lade(id) { it.ablage.hatPapierkorb(id, it.laeufer.uhr()) }
     val aktiv by app.laeufer.aktiv.collectAsState()
     val start = rememberStart(app)
     var loeschen by remember { mutableStateOf(false) }
@@ -109,10 +110,13 @@ class Starter(private val app: FotoApp) {
         if (ersetzenOffen > 0 && id !in aktiv) item {
             Hinweis((if (p.richtung.runter) "$ersetzenOffen schon abgeglichene Dateien haben sich geändert." else "$ersetzenOffen Dateien, die schon auf dem NAS liegen, haben sich auf dem Handy geändert.") + " Das sind ungewöhnlich viele. Beim Ersetzen bewahrt die App die bisherigen Fassungen auf.", "Ersetzen erlauben", { ersetzen = true }, "Dateien ansehen" to { laeufe?.firstOrNull()?.let { weg.zu(Seite.LaufDetail(it.id)) } ?: Unit })
         }
+        loeschenOffen(app, weg, p, laeufe?.firstOrNull(), id in aktiv, start)
         item { PaarStand(app, weg, p, konto, id in aktiv, aktiv[id], start) }
         item { Zeile("Richtung", p.richtung.text) }
         if (p.richtung == Richtung.BEIDE) item { Zeile("Auf beiden Seiten geändert", when (p.konfliktregel) { Konfliktregel.BEIDE_BEHALTEN -> "Beide Fassungen behalten"; Konfliktregel.NAS_GEWINNT -> "Die Fassung vom NAS gilt"; Konfliktregel.HANDY_GEWINNT -> "Die Fassung vom Handy gilt" }) }
         item { Zeile("Zeitplan", p.zeitplan.text() + (if (p.zeitplan != null && p.nurBeimLaden) ", nur beim Laden" else "") + (if (p.zeitplan != null && p.wlans.isNotEmpty()) ", nur im WLAN ${p.wlans.joinToString(" oder ")}" else "")) }
+        item { Zeile("Löschungen", loeschenText(p)) }
+        if (korb == true) item { Zeile("Papierkorb", "Gelöschtes bleibt hier 30 Tage", tippen = { weg.zu(Seite.Papierkorb(id)) }) }
         fehlt?.takeIf { it.isNotEmpty() && p.richtung.hoch }?.let { f -> item { Zeile("Auf dem NAS nicht mehr da", if (f.size == 1) "1 Datei. Sie wurde nicht von selbst wieder hochgeladen." else "${f.size} Dateien. Sie wurden nicht von selbst wieder hochgeladen.", tippen = { weg.zu(Seite.FehltAmNas(id)) }) } }
         abschnitt("Letzte Abgleiche")
         items(laeufe.orEmpty(), { it.id }) { LaufZeile(it, false) { weg.zu(Seite.LaufDetail(it.id)) } }

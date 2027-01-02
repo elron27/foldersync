@@ -255,9 +255,14 @@ private enum class Teil { HANDY, NAS, AUSWAHL, ZEITPLAN, WLAN }
                 Wahl("Die vom Handy gilt", "Die andere bewahrt die App auf dem NAS auf", p.konfliktregel == Konfliktregel.HANDY_GEWINNT) { p = p.copy(konfliktregel = Konfliktregel.HANDY_GEWINNT) }
             }
         }
+        loeschenSchalter(p) { p = p.copy(loeschen = it) }
         item {
             Spacer(Modifier.padding(5.dp))
-            Absatz("Die App löscht nichts, weder hier noch dort." + (if (p.richtung.runter) " Was du auf dem Handy löschst, bleibt auf dem NAS und kommt nicht von selbst zurück." else "") + if (neu) "" else " Für andere Ordner bitte ein neues Ordnerpaar anlegen.")
+            val hinweise = listOfNotNull(
+                "Die App löscht nichts, weder hier noch dort.".takeIf { !p.loeschen }, "Was du auf dem Handy löschst, bleibt auf dem NAS und kommt nicht von selbst zurück.".takeIf { !p.loeschen && p.richtung.runter },
+                "Für andere Ordner bitte ein neues Ordnerpaar anlegen.".takeIf { !neu },
+            )
+            if (hinweise.isNotEmpty()) Absatz(hinweise.joinToString(" "))
         }
     }
     if (uebernehmen) Frage(

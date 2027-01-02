@@ -15,6 +15,7 @@ import de.fotoabgleich.kern.Namen
 import de.fotoabgleich.kern.Ordnerstand
 import de.fotoabgleich.kern.Phase
 import de.fotoabgleich.kern.Quelle
+import de.fotoabgleich.kern.Schreibort
 import de.fotoabgleich.kern.Verbindungsart
 import de.fotoabgleich.kern.Vollpruefung
 import de.fotoabgleich.kern.Vorschau
@@ -33,6 +34,9 @@ import java.time.LocalTime
 import java.time.ZoneId
 import java.util.concurrent.Semaphore
 import java.util.concurrent.TimeUnit
+
+/** Eine Datei im Papierkorb. [pfad] ist ihr Ort dort, [name] ihr früherer Pfad im Ordnerpaar. */
+data class Geloeschtes(val amHandy: Boolean, val pfad: String, val am: Long) { val name get() = Abgleich.urspruenglich(pfad) }
 
 /** Führt Abgleiche aus, egal ob von Hand oder nach Zeitplan. Es läuft immer nur einer, weitere warten. */
 class Laeufer(private val app: FotoApp) {
@@ -76,6 +80,8 @@ class Laeufer(private val app: FotoApp) {
             }
         } finally { meine.forEach(::gibFrei) }
     }
+    /** Auch wenn das Ordnerpaar inzwischen nichts mehr aufs Handy holt, läuft die Frist für das ab, was dort schon im Papierkorb liegt. */
+    private fun raeumeHandyPapierkorb(p: Ordnerpaar) { try { Abgleich.raeumePapierkorb(ablageFuer(File(p.handyOrdner)), uhr()) } catch (_: Exception) { /* Der nächste Abgleich versucht es wieder. */ } }
     private fun gibFrei(id: Long) { synchronized(belegt) { belegt.remove(id) }; _aktiv.update { it - id } }
 
     private fun laufe(id: Long, anlass: Anlass, n: Network?, laedt: Boolean, systemStopp: () -> Boolean) {
@@ -97,6 +103,7 @@ class Laeufer(private val app: FotoApp) {
             val unterbrochen = b.ergebnis == Ergebnis.ABGEBROCHEN && !vomNutzer()
             val bericht = if (b.ergebnis != Ergebnis.ABGEBROCHEN) b else b.copy(text = if (unterbrochen) Ablage.TEXT_UNTERBROCHEN else "Vom Nutzer abgebrochen")
             app.ablage.beendeLauf(lauf, id, bericht, unterbrochen)
+            if (b.vollstaendigGeprueft) raeumeHandyPapierkorb(paar)
             app.meldungen.nachLauf(paar, lauf, bericht)
         } finally { strang.release() }
     }
@@ -162,7 +169,7 @@ class Laeufer(private val app: FotoApp) {
         val alt = app.ablage.paar(p.id)
         val id = app.ablage.speichere(p, uhr())
         // Ein Abgleich, der inzwischen begonnen hat, arbeitet noch nach den alten Regeln.
-        if (alt != null && (alt.richtung != p.richtung || alt.konfliktregel != p.konfliktregel)) brichAb(id)
+        if (alt != null && (alt.richtung != p.richtung || alt.konfliktregel != p.konfliktregel || alt.loeschen != p.loeschen || p.loeschen && alt.filter != p.filter)) brichAb(id)
         // Holt das Ordnerpaar nichts mehr, räumt auch kein Abgleich mehr Reste eines Abbruchs weg.
         // Ein laufender Abgleich eines anderen Ordnerpaars könnte im selben Ordner arbeiten, dann bleiben sie liegen.
         if (alt != null && alt.richtung.runter && !p.richtung.runter && strang.tryAcquire()) try {
@@ -170,6 +177,18 @@ class Laeufer(private val app: FotoApp) {
         } finally { strang.release() }
         return id
     }
+
+    /** Der Papierkorb einer Seite, das zuletzt Gelöschte zuerst. Für das Handy ist kein NAS nötig. */
+    fun papierkorb(p: Ordnerpaar, amHandy: Boolean): List<Geloeschtes> = mitOrt(p, amHandy) { it.papierkorb() }.mapNotNull { e -> Abgleich.geloeschtAm(e.pfad)?.let { Geloeschtes(amHandy, e.pfad, it) } }.sortedWith(compareByDescending<Geloeschtes> { it.am }.thenBy { it.name })
+    /** Holt zurück, was geht. Scheitert etwas, nennt der Fehler danach die erste Datei. */
+    fun holeZurueck(p: Ordnerpaar, was: List<Geloeschtes>) {
+        var erster: Fehler? = null
+        for ((amHandy, teil) in was.groupBy { it.amHandy }) mitOrt(p, amHandy) { ort ->
+            for (g in teil) try { Abgleich.holeZurueck(ort, g.pfad) } catch (x: Fehler) { if (x.art.laufweit) throw x; if (erster == null) erster = Fehler(x.art, g.name, x) }
+        }
+        erster?.let { throw it }
+    }
+    private fun <T> mitOrt(p: Ordnerpaar, amHandy: Boolean, tu: (Schreibort) -> T): T = if (amHandy) tu(ablageFuer(File(p.handyOrdner))) else artFuer(p.kontoId, p.nasOrdner, netz.wlan()).verbinde().use { tu(it) }
 
     /** Was nach dem Holen auf dem Handy noch frei wäre, ohne die Reserve. Negativ heißt: Es passt nicht alles. */
     fun platzNach(p: Ordnerpaar, bytes: Long): Long = ablageFuer(File(p.handyOrdner)).freierPlatz() - takt.reserveHandy - bytes

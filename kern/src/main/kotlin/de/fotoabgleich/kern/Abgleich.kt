@@ -20,7 +20,8 @@ import kotlin.random.Random
  *
  * Zusagen, an jeder Stelle auch bei einem harten Abbruch:
  * - Unter einem endgültigen Namen liegt nie eine unvollständige Datei.
- * - Keine Datei des Nutzers wird gelöscht. Ersetzt wird nur, was die App selbst abgelegt hat, und die alte Fassung bleibt.
+ * - Keine Datei des Nutzers wird gelöscht. Nur mit [Paar.loeschen] kommt eine Datei, die auf der anderen Seite gelöscht wurde,
+ *   in den Papierkorb der App auf ihrer Seite. Endgültig weg ist sie erst nach [PAPIERKORB_TAGE] Tagen. Ersetzt wird nur, was die App selbst abgelegt hat, und die alte Fassung bleibt.
  * - Der gemerkte Stand sagt nie "abgeglichen", bevor die Datei geprüft an ihrem Platz liegt.
  */
 class Abgleich(
@@ -45,6 +46,8 @@ class Abgleich(
     private val geholt = AtomicInteger()
     private val bytes = AtomicLong()
     private val uebernommen = AtomicInteger()
+    private val geloescht = AtomicInteger()
+    private val loeschungen = ConcurrentLinkedQueue<Schritt.Loeschen>()
     /** Lag schon von einem früheren Lauf am Ziel und zählt deshalb nicht zur Geschwindigkeit. */
     private val fortgesetzt = AtomicLong()
 
@@ -66,12 +69,13 @@ class Abgleich(
         )
     }
 
-    private fun planer(handy: Handyseite, nas: Map<String, Eintrag>, staende: Map<String, Stand>) =
-        Planer(nas, staende, richtung, paar.konfliktregel, if (richtung.runter) handy.alle else emptySet(), paar.filter)
+    private fun planer(handy: Handyseite, nas: Map<String, Eintrag>, staende: Map<String, Stand>, loeschen: Boolean = false) =
+        Planer(nas, staende, richtung, paar.konfliktregel, if (richtung.runter || loeschen) handy.alle else emptySet(), paar.filter, loeschen)
 
     /**
      * [vollstaendig] vergleicht jede Datei auf beiden Seiten. Sonst werden nur die Änderungen auf dem Handy geprüft.
      * Was sich auf dem NAS geändert hat, zeigt nur eine Liste des NAS. Kommt etwas aufs Handy, ist der Abgleich deshalb immer vollständig.
+     * Dasselbe gilt für Löschungen, denn was fehlt, zeigt nur eine vollständige Liste.
      */
     fun laufe(vollstaendig: Boolean): Bericht {
         val beginn = uhr()
@@ -80,6 +84,7 @@ class Abgleich(
         var voll = vollstaendig
         var geprueft = 0
         var ersetzenOffen = 0
+        var loeschenOffen = 0
         var fehler: Fehler? = null
         var abgebrochen = false
         fun seit(nano: Long) = (System.nanoTime() - nano) / 1_000_000
@@ -93,24 +98,31 @@ class Abgleich(
                 // Vor dem Auflisten, damit nichts zwischen Liste und Marke verloren geht.
                 val neueMarke = quelle.marke()
                 var staende = gedaechtnis.staende().associateBy { it.pfad }
-                val kandidaten = if (voll || richtung.runter) null else kandidaten(staende)
+                val kandidaten = if (voll || richtung.runter || paar.loeschen) null else kandidaten(staende)
                 voll = kandidaten == null
 
                 val handy: Handyseite
                 val nas: Map<String, Eintrag>
+                var loeschen = false
                 if (kandidaten == null) {
                     val beide = listeBeide()
                     handy = beide.first; nas = beide.second
                     val vorher = staende
-                    staende = mitVerschwundenen(handy, vorher)
+                    // War ein Ordner nicht lesbar, sagt das Fehlen nichts aus, und es wird nichts gelöscht.
+                    loeschen = paar.loeschen && gedaechtnis.loeschenBereit && handy.fehler.isEmpty()
+                    val ersterStand = paar.loeschen && !loeschen && handy.fehler.isEmpty()
+                    staende = if (loeschen && richtung.hoch) vorher else mitVerschwundenen(handy, vorher)
+                    if (ersterStand) staende = staende.mapValues { (_, s) -> if (!s.ausstehend && !s.fehltAmNas && Namen.schluessel(s.nasPfad) !in nas) s.copy(fehltAmNas = true) else s }
                     gedaechtnis.merke(staende.values.filter { it !== vorher[it.pfad] })
+                    // Erst wenn das dauerhaft ist, gilt ab dem nächsten Lauf jedes weitere Fehlen als Löschung.
+                    if (ersterStand) gedaechtnis.loeschenBereit = true
                 } else {
                     val e = einzeln(kandidaten, staende)
                     handy = e.first; nas = e.second
                 }
                 geprueft = handy.erlaubt.size
                 meldungen += handy.fehler
-                val planer = planer(handy, nas, staende)
+                val planer = planer(handy, nas, staende, loeschen)
                 val (ersetzen, neu) = klaere(planer, planer.plane(handy.erlaubt)).partition { it.ersetzt }
                 raeumeTeileAuf((neu + ersetzen).filter { !it.zumHandy }.map { it.datei })
 
@@ -121,6 +133,9 @@ class Abgleich(
                     ersetzen.forEach { meldungen += Meldung(it.datei.pfad, Meldungsart.UEBERSPRUNGEN, "Wartet auf die Bestätigung, viele Dateien zu ersetzen") }
                 }
                 uebertrageAlle(if (darfErsetzen) neu + ersetzen else neu)
+                // Ganz zuletzt: Ein verschobenes Foto liegt dann schon an seinem neuen Platz.
+                if (loeschungen.isNotEmpty()) loeschenOffen = loescheAlle(staende.values.count { !it.handyWeg }, handy.erlaubt.isEmpty(), nas.isEmpty())
+                if (voll) raeumePapierkorbAuf()
 
                 // War ein Ordner nicht lesbar, ist sein Inhalt unbekannt. Dann prüft auch der nächste Lauf alles.
                 gedaechtnis.marke = if (handy.fehler.isEmpty()) neueMarke else null
@@ -141,12 +156,13 @@ class Abgleich(
             fehler != null -> Ergebnis.FEHLGESCHLAGEN
             abgebrochen -> Ergebnis.ABGEBROCHEN
             ersetzenOffen > 0 -> Ergebnis.ERSETZEN_OFFEN
+            loeschenOffen > 0 -> Ergebnis.LOESCHEN_OFFEN
             meldungen.any { it.art.offen } -> Ergebnis.UNVOLLSTAENDIG
             else -> Ergebnis.ERFOLGREICH
         }
         return Bericht(
             beginn, voll, ergebnis, dauer, dauer - uebertragen, uebertragen, dateien.get(), bytes.get(), uebernommen.get(), geprueft,
-            fehler?.art, fehler?.message ?: ergebnis.text, ersetzenOffen, meldungen.toList(), geholt.get(),
+            fehler?.art, fehler?.message ?: ergebnis.text, ersetzenOffen, meldungen.toList(), geholt.get(), geloescht.get(), loeschenOffen,
         )
     }
 
@@ -232,10 +248,12 @@ class Abgleich(
         fun nimm(p: Plan, frage: (Schritt) -> Unit) {
             // Erst merken, dann handeln: Nach einem Abbruch müssen die Namen nach einem Konflikt noch bekannt sein.
             gedaechtnis.merke(p.staende)
+            if (p.vergessen.isNotEmpty()) gedaechtnis.vergiss(p.vergessen)
             meldungen += p.meldungen
             for (s in p.schritte) when (s) {
                 is Schritt.Uebertragung -> ergebnis += s
                 is Schritt.Auslassen -> meldungen += s.meldung
+                is Schritt.Loeschen -> loeschungen += s
                 else -> frage(s)
             }
         }
@@ -359,6 +377,59 @@ class Abgleich(
         alle(hoch)
         if (runter.isNotEmpty()) { handyablage!!.ordnerAnlegen(Namen.TEILE); alle(runter) }
     }
+
+    // ---- Löschen ----
+
+    /** Verschiebt in den Papierkorb, was auf der anderen Seite gelöscht wurde. Gibt zurück, wie viele Löschungen auf eine Bestätigung warten. */
+    private fun loescheAlle(bestand: Int, handyLeer: Boolean, nasLeer: Boolean): Int {
+        val alle = loeschungen.distinctBy { s -> if (s.nas != null) "n" + Namen.schluessel(s.nas.pfad) else "h" + s.stand.pfad }
+        // Liegt derselbe Inhalt an anderer Stelle, hat der Nutzer die Datei verschoben. Das ist keine Löschung, vor der er zu schützen wäre.
+        val weg = loeschungen.mapTo(HashSet()) { it.stand.pfad }
+        val nochDa = gedaechtnis.staende().filter { it.pfad !in weg && !it.handyWeg && !it.fehltAmNas && !it.ausstehend && it.sha.isNotEmpty() }.mapTo(HashSet()) { it.sha }
+        val (verschoben, echt) = alle.partition { it.stand.sha in nochDa }
+        val freigegeben = echt.size <= gedaechtnis.freigegebeneLoeschungen
+        val allesWeg = handyLeer && echt.any { it.nas != null } || nasLeer && echt.any { it.handy != null }
+        val darf = echt.isEmpty() || freigegeben || !allesWeg && echt.size + gedaechtnis.loeschungenSeit(uhr() - TAG_MS) <= ersetzenOhneRueckfrage(bestand)
+        if (!darf) echt.forEach { meldungen += Meldung(it.stand.pfad, Meldungsart.UEBERSPRUNGEN, "Wartet auf die Bestätigung, viele Dateien zu löschen") }
+
+        // Seit dem Auflisten kann viel Zeit vergangen sein: Fehlt jetzt ein Recht oder der Zielordner, ist das Fehlen einer Datei kein Löschen.
+        quelle.hindernis()?.let { throw it }
+        mitZiel { pruefeMarker(it, paar.kennung) }
+        val leer = Collections.newSetFromMap(ConcurrentHashMap<Pair<Boolean, String>, Boolean>())
+        val zaehlen = if (freigegeben) emptySet() else echt.toSet()
+        verteile(if (darf) alle else verschoben, takt.verbindungen, { it.stand.pfad }) { z, s ->
+            if (loesche(z, s, s in zaehlen)) ordnerVon(s.nas?.pfad ?: s.stand.pfad).let { if (it.isNotEmpty()) leer += (s.nas != null) to it }
+        }
+        for ((amNas, ordner) in leer.sortedByDescending { it.second.length }) leise { mitZiel { z -> entferneLeere(if (amNas) z else handyablage!!, ordner) } }
+        if (darf) gedaechtnis.freigegebeneLoeschungen = 0
+        return if (darf) 0 else echt.size
+    }
+
+    /** Sieht unmittelbar vorher auf beiden Seiten noch einmal nach. Gibt zurück, ob die Datei danach im Papierkorb liegt. */
+    private fun loesche(z: Ziel, s: Schritt.Loeschen, zaehlt: Boolean): Boolean {
+        val pfad = s.stand.pfad
+        val amNas = s.nas != null
+        val ort: Schreibort = if (amNas) z else handyablage!!
+        val datei = s.nas ?: s.handy!!
+        // Inzwischen wieder da: Der nächste Abgleich entscheidet neu.
+        if (if (amNas) quelle.eintrag(pfad) != null else z.eintrag(s.stand.nasPfad) != null) return false
+        val ziel = "$papierkorb/${datei.pfad}"
+        if (amNas) legeOrdnerAn(z, ordnerVon(ziel)) else handyablage!!.ordner(ordnerVon(ziel))
+        if (zaehlt) gedaechtnis.merkeLoeschung(uhr())
+        // Ging nur die Antwort auf das Verschieben verloren, liegt die Datei schon dort.
+        if (!ort.inPapierkorb(datei, ziel) && !(amNas && z.eintrag(ziel) != null)) {
+            meldungen += Meldung(pfad, Meldungsart.BEHALTEN, "Die Datei wurde gerade geändert und bleibt deshalb")
+            return false
+        }
+        gedaechtnis.vergiss(loeschungen.filter { it.stand.nasPfad == s.stand.nasPfad }.map { it.stand.pfad })
+        geloescht.incrementAndGet()
+        meldungen += Meldung(pfad, if (amNas) Meldungsart.NAS_PAPIERKORB else Meldungsart.HANDY_PAPIERKORB)
+        return true
+    }
+    private val papierkorb by lazy { Namen.PAPIERKORB + "/" + stempel() }
+
+    /** Abgelaufenes auf dem NAS endgültig löschen. Ob das gelingt, ändert am Ergebnis des Abgleichs nichts. */
+    private fun raeumePapierkorbAuf() = leise { mitZiel { raeumePapierkorb(it, uhr(), stopp) } }
 
     private fun geaendertWaehrenddessen(h: Eintrag) = Meldung(h.pfad, Meldungsart.UEBERSPRUNGEN, "Die Datei wurde gerade geschrieben oder geändert. Der nächste Abgleich versucht es erneut")
 
@@ -593,7 +664,8 @@ class Abgleich(
             leise { kopie.close() }
         }
     }
-    private val fassungen by lazy { Namen.FASSUNGEN + "/" + STEMPEL.format(Instant.ofEpochMilli(uhr()).atZone(ZoneId.systemDefault())) + "_" + "%04x".format(Random.nextInt(0x10000)) }
+    private val fassungen by lazy { Namen.FASSUNGEN + "/" + stempel() }
+    private fun stempel() = STEMPEL.format(Instant.ofEpochMilli(uhr()).atZone(ZoneId.systemDefault())) + "_" + "%04x".format(Random.nextInt(0x10000))
 
     /** Wartet bei einer eben erst geschriebenen Datei ab, ob sie sich noch ändert. */
     private fun istRuhig(h: Eintrag, jetzt: () -> Eintrag? = { quelle.eintrag(h.pfad) }): Boolean {
@@ -683,6 +755,42 @@ class Abgleich(
         private const val TAG_MS = 24 * 3_600_000L
         private val NEU_VERBINDEN = setOf(Fehlerart.VERBINDUNG_WEG, Fehlerart.NICHT_ERREICHBAR)
         private val STEMPEL = DateTimeFormatter.ofPattern("yyyy-MM-dd_HH-mm-ss")
+        /** So lange bleibt Gelöschtes im Papierkorb. Vom Besitzer am 2.1.2027 so entschieden. */
+        const val PAPIERKORB_TAGE = 30
+        /** Wann die Datei in den Papierkorb kam. null, wenn die App diesen Ordner nicht angelegt hat. */
+        fun geloeschtAm(pfad: String): Long? = pfad.removePrefix("${Namen.PAPIERKORB}/").substringBefore('/').let { name ->
+            if (name.length != 24 || name[19] != '_') null else try { java.time.LocalDateTime.parse(name.take(19), STEMPEL).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli() } catch (_: java.time.DateTimeException) { null }
+        }
+        /** Wo die Datei lag, bevor sie in den Papierkorb kam. */
+        fun urspruenglich(pfad: String) = pfad.removePrefix("${Namen.PAPIERKORB}/").substringAfter('/')
+
+        /** Löscht endgültig, was seit mehr als [PAPIERKORB_TAGE] Tagen im Papierkorb liegt. Was die App dort nicht abgelegt hat, bleibt. */
+        fun raeumePapierkorb(ort: Schreibort, jetzt: Long, stopp: () -> Boolean = { false }) {
+            val alt = ort.papierkorb().filter { e -> geloeschtAm(e.pfad)?.let { jetzt - it > PAPIERKORB_TAGE * TAG_MS } == true }
+            for (e in alt) { if (stopp()) return; ort.entferneAusPapierkorb(e.pfad) }
+            alt.map { ordnerVon(it.pfad) }.distinct().sortedByDescending { it.length }.forEach { entferneLeere(ort, it) }
+        }
+
+        /**
+         * Legt eine Datei aus dem Papierkorb an ihren alten Platz zurück. Der Abgleich kennt sie nicht mehr und behandelt sie als neue Datei:
+         * In beide Richtungen kommt sie deshalb auch auf die andere Seite zurück.
+         */
+        fun holeZurueck(ort: Schreibort, pfad: String) {
+            val alt = urspruenglich(pfad)
+            val ordner = ordnerVon(alt)
+            val hier = if (ort is Handyablage) ort.ordner(ordner) else ordner.also { if (it.isNotEmpty()) ort.ordnerAnlegen(it) }
+            val ziel = (if (hier.isEmpty()) "" else "$hier/") + alt.substringAfterLast('/')
+            ort.ausPapierkorb(pfad, ziel)
+            if (ort is Handyablage) ort.angekommen(ziel)
+            leise { entferneLeere(ort, ordnerVon(pfad)) }
+        }
+
+        /** Entfernt [ordner] und die darüber, solange sie leer sind. */
+        private fun entferneLeere(ort: Schreibort, ordner: String) {
+            var o = ordner
+            while (o.isNotEmpty() && o != Namen.PAPIERKORB && ort.entferneLeerenOrdner(o)) o = ordnerVon(o)
+        }
+
         private fun sha256() = MessageDigest.getInstance("SHA-256")
 
         private fun markerLesen(z: Ziel): String? {

@@ -5,7 +5,7 @@ import kotlin.math.abs
 /** Zeiten gelten bis zu dieser Abweichung als gleich. */
 const val ZEITTOLERANZ_MS = 2_000L
 
-internal fun zeitGleich(a: Long, b: Long) = abs(a - b) <= ZEITTOLERANZ_MS
+fun zeitGleich(a: Long, b: Long) = abs(a - b) <= ZEITTOLERANZ_MS
 
 /** Was mit einer Datei geschehen soll. Die Planung selbst liest und schreibt nichts. */
 sealed interface Schritt {
@@ -58,6 +58,13 @@ sealed interface Schritt {
     data class Nachrechnen(val handy: Eintrag, val nas: Eintrag?, val stand: Stand, val amHandy: Boolean, val amNas: Boolean) : Schritt {
         override val datei get() = handy
     }
+    /**
+     * Auf einer Seite gelöscht, auf der anderen seit dem letzten Abgleich unverändert. Genau eine der beiden Angaben ist da:
+     * [nas], wenn die Datei auf dem NAS in den Papierkorb soll, sonst [handy].
+     */
+    data class Loeschen(val stand: Stand, val nas: Eintrag? = null, val handy: Eintrag? = null) : Schritt {
+        override val datei get() = (handy ?: nas!!).copy(pfad = stand.pfad)
+    }
     data class Auslassen(override val datei: Eintrag, val meldung: Meldung) : Schritt
 }
 
@@ -67,6 +74,8 @@ class Plan(
     val staende: List<Stand>,
     val meldungen: List<Meldung>,
     val unveraendert: Int,
+    /** Auf beiden Seiten gelöscht, es gibt nichts mehr zu merken. */
+    val vergessen: List<String> = emptyList(),
 )
 
 /**
@@ -82,13 +91,16 @@ class Planer(
     private val regel: Konfliktregel = Konfliktregel.BEIDE_BEHALTEN,
     private val handyPfade: Set<String> = emptySet(),
     private val filter: List<Filter> = emptyList(),
+    /** Löschungen übertragen. Dann müssen [handyPfade] vollständig sein. */
+    private val loeschen: Boolean = false,
 ) {
     private inner class Sammlung {
         val schritte = ArrayList<Schritt>()
         val staende = ArrayList<Stand>()
         val meldungen = ArrayList<Meldung>()
+        val vergessen = ArrayList<String>()
         var unveraendert = 0
-        fun plan() = Plan(schritte, staende, meldungen, unveraendert)
+        fun plan() = Plan(schritte, staende, meldungen, unveraendert, vergessen)
     }
 
     private val standNachName by lazy { staende.values.associateBy { Namen.schluessel(it.pfad) } }
@@ -111,6 +123,7 @@ class Planer(
             entscheide(h, nas[ziel], s, handyAnders = anders(h, s?.handyGroesse, s?.handyZeit), nasAnders = nas[ziel]?.let { anders(it, s?.nasGroesse, s?.nasZeit) })
         }
         if (richtung.runter) nurAmNas(vergeben)
+        if (loeschen && richtung.hoch) aufDemHandyGeloescht()
     }.plan()
 
     /** Wie [plane] für eine Datei, von der inzwischen feststeht, auf welcher Seite der Inhalt anders ist. */
@@ -130,10 +143,13 @@ class Planer(
         // Nach einem Abbruch mitten in einem Konflikt: Entweder ist die zweite Fassung schon da, oder sie fehlt noch.
         if (s == null || s.ausstehend) { unbekannt(h, n, s?.nasPfad); return }
         if (n == null) {
-            if (!richtung.hoch) return
+            val geloescht = loeschen && richtung.runter && !s.fehltAmNas && !s.erneut && !s.handyWeg
+            if (!richtung.hoch && !geloescht) return
             when {
                 handyAnders == null -> schritte += Schritt.Nachrechnen(h, null, s, amHandy = true, amNas = false)
+                handyAnders && !richtung.hoch -> behalte(s.copy(fehltAmNas = true), "Auf dem NAS gelöscht. Auf dem Handy wurde die Datei geändert und bleibt deshalb")
                 handyAnders || s.erneut -> schritte += Schritt.Neu(h, s.nasPfad)
+                geloescht -> schritte += Schritt.Loeschen(s, handy = h)
                 else -> {
                     unveraendert++
                     meldungen += Meldung(h.pfad, Meldungsart.FEHLT_AM_NAS)
@@ -225,6 +241,25 @@ class Planer(
         for (s in this@Planer.staende.values) if (s.handyWeg && !s.fehltAmNas && Namen.schluessel(s.nasPfad) !in nas) staende += s.copy(fehltAmNas = true)
     }
 
+    private fun Sammlung.behalte(s: Stand, grund: String) { staende += s; meldungen += Meldung(s.pfad, Meldungsart.BEHALTEN, grund) }
+
+    /** Dateien, die es beim letzten Abgleich auf dem Handy noch gab. */
+    private fun Sammlung.aufDemHandyGeloescht() {
+        // Eine Datei auf dem NAS, die zu irgendeiner Datei auf dem Handy gehört, bleibt: etwa wenn "A.jpg" jetzt "a.jpg" heißt.
+        val gebraucht by lazy { handyPfade.mapTo(HashSet()) { Namen.schluessel(this@Planer.staende[it]?.nasPfad ?: Namen.zielPfad(it)) } }
+        for (s in this@Planer.staende.values) {
+            if (s.ausstehend || s.handyWeg || s.pfad in handyPfade || !filter.erlaubt(s.pfad)) continue
+            val n = nas[Namen.schluessel(s.nasPfad)]
+            when {
+                n == null -> vergessen += s.pfad
+                Namen.schluessel(s.nasPfad) in gebraucht -> staende += s.copy(handyWeg = true, erneut = false)
+                // Hat sich nur die Zeit geändert, hat jemand die Datei angefasst. Im Zweifel bleibt sie.
+                anders(n, s.nasGroesse, s.nasZeit) != false -> behalte(s.copy(handyWeg = true, erneut = false), "Auf dem Handy gelöscht. Auf dem NAS wurde die Datei geändert und bleibt deshalb")
+                else -> schritte += Schritt.Loeschen(s, nas = n)
+            }
+        }
+    }
+
     private fun belegt(h: Eintrag, grund: String? = null) = Meldung(h.pfad, Meldungsart.BELEGT, grund ?: nameBelegt(richtung))
 }
 
@@ -235,5 +270,5 @@ internal fun nameBelegt(richtung: Richtung) = when (richtung) {
     Richtung.BEIDE -> "Auf dem Handy und auf dem NAS liegen unter diesem Namen verschiedene Dateien. Keine wurde überschrieben"
 }
 
-/** Wie viele Dateien innerhalb von 24 Stunden ohne Rückfrage ersetzt werden dürfen: höchstens 25 und höchstens 10 %, aber immer 4. */
+/** Wie viele Dateien innerhalb von 24 Stunden ohne Rückfrage ersetzt werden dürfen, und ebenso viele gelöscht: höchstens 25 und höchstens 10 %, aber immer 4. */
 fun ersetzenOhneRueckfrage(bestand: Int) = minOf(25, maxOf(4, bestand / 10))

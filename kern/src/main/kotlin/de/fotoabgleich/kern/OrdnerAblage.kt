@@ -27,6 +27,24 @@ open class OrdnerAblage(protected val wurzel: File) : Handyablage {
     override fun freierPlatz() = wurzel.usableSpace
     override fun entferneTeil(name: String) { require(Namen.istTeil(name)); f("${Namen.TEILE}/$name").delete() }
 
+    override fun inPapierkorb(datei: Eintrag, ziel: String): Boolean {
+        require(Namen.imPapierkorb(ziel))
+        val von = f(datei.pfad); val nach = f(ziel)
+        if (!von.isFile || von.length() != datei.groesse || !zeitGleich(von.lastModified(), datei.zeit)) return false
+        if (nach.exists()) throw Fehler(Fehlerart.NAME_BELEGT)
+        aufHandy { Files.move(von.toPath(), nach.toPath(), ATOMIC_MOVE) }
+        return true
+    }
+    override fun papierkorb() = f(Namen.PAPIERKORB).let { o -> o.walkTopDown().filter { it.isFile }.map { Eintrag("${Namen.PAPIERKORB}/${it.relativeTo(o).invariantSeparatorsPath}", it.length(), it.lastModified()) }.toList() }
+    override fun ausPapierkorb(pfad: String, ziel: String) {
+        require(Namen.imPapierkorb(pfad))
+        val nach = f(ziel)
+        if (nach.exists()) throw Fehler(Fehlerart.NAME_BELEGT)
+        aufHandy { Files.move(f(pfad).toPath(), nach.toPath(), ATOMIC_MOVE) }
+    }
+    override fun entferneAusPapierkorb(pfad: String) { require(Namen.imPapierkorb(pfad)); f(pfad).takeIf { it.isFile }?.delete() }
+    override fun entferneLeerenOrdner(pfad: String): Boolean { require(pfad.isNotEmpty()); val o = f(pfad); return !o.exists() || o.isDirectory && o.list()?.isEmpty() == true && o.delete() }
+
     override fun teildatei(name: String, fortsetzen: Boolean, voraus: Int): Teildatei {
         require(Namen.istTeil(name))
         val datei = f("${Namen.TEILE}/$name")

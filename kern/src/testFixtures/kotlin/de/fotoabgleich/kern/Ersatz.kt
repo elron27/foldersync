@@ -28,6 +28,23 @@ class OrdnerZiel(private val wurzel: File) : Ziel {
     override fun entferneTeil(name: String) { require(Namen.istTeil(name)); f("${Namen.TEILE}/$name").delete() }
     override fun unterordner(pfad: String) = f(pfad).listFiles().orEmpty().filter { it.isDirectory && !Namen.nasOrdnerAuslassen(it.name) }.map { it.name }.sorted()
     override fun pruefeSchreibrecht() { if (!wurzel.canWrite()) throw Fehler(Fehlerart.KEIN_SCHREIBRECHT) }
+    override fun inPapierkorb(datei: Eintrag, ziel: String): Boolean {
+        require(Namen.imPapierkorb(ziel))
+        val von = f(datei.pfad); val nach = f(ziel)
+        if (!von.isFile || von.length() != datei.groesse || !zeitGleich(von.lastModified(), datei.zeit)) return false
+        if (nach.exists()) throw Fehler(Fehlerart.NAME_BELEGT)
+        run { java.nio.file.Files.move(von.toPath(), nach.toPath(), java.nio.file.StandardCopyOption.ATOMIC_MOVE) }
+        return true
+    }
+    override fun papierkorb() = f(Namen.PAPIERKORB).let { o -> o.walkTopDown().filter { it.isFile }.map { Eintrag("${Namen.PAPIERKORB}/${it.relativeTo(o).invariantSeparatorsPath}", it.length(), it.lastModified()) }.toList() }
+    override fun ausPapierkorb(pfad: String, ziel: String) {
+        require(Namen.imPapierkorb(pfad))
+        val nach = f(ziel)
+        if (nach.exists()) throw Fehler(Fehlerart.NAME_BELEGT)
+        run { java.nio.file.Files.move(f(pfad).toPath(), nach.toPath(), java.nio.file.StandardCopyOption.ATOMIC_MOVE) }
+    }
+    override fun entferneAusPapierkorb(pfad: String) { require(Namen.imPapierkorb(pfad)); f(pfad).takeIf { it.isFile }?.delete() }
+    override fun entferneLeerenOrdner(pfad: String): Boolean { require(pfad.isNotEmpty()); val o = f(pfad); return !o.exists() || o.isDirectory && o.list()?.isEmpty() == true && o.delete() }
     override val verfahren = "Ordner"
     override fun close() = Unit
     override fun teildatei(name: String, fortsetzen: Boolean, voraus: Int): Teildatei {
@@ -72,9 +89,15 @@ open class GedaechtnisImSpeicher : Gedaechtnis {
     override fun ersetzungenSeit(zeit: Long) = e.count { it > zeit }
     override fun merkeErsetzung(zeit: Long) { e += zeit }
     override var freigegebeneErsetzungen = 0
+    private val l = CopyOnWriteArrayList<Long>()
+    override fun vergiss(pfade: Collection<String>) = pfade.forEach { s.remove(it) }
+    override fun loeschungenSeit(zeit: Long) = l.count { it > zeit }
+    override fun merkeLoeschung(zeit: Long) { l += zeit }
+    override var freigegebeneLoeschungen = 0
+    override var loeschenBereit = false
     override var marke: String? = null
     override var nachholen: Set<String> = emptySet()
-    fun leere() { s.clear(); t.clear(); e.clear(); freigegebeneErsetzungen = 0; marke = null; nachholen = emptySet() }
+    fun leere() { s.clear(); t.clear(); e.clear(); l.clear(); freigegebeneLoeschungen = 0; loeschenBereit = false; freigegebeneErsetzungen = 0; marke = null; nachholen = emptySet() }
 }
 
 /** Ab hier gibt es den Prozess nicht mehr: Nichts, was der Abgleich danach noch versucht, hat eine Wirkung. */
@@ -123,6 +146,10 @@ class Stoerung(private val beiSchritt: Int, private val absturz: Boolean, privat
             override fun dateinamen(ordner: String) = l.durch { z.dateinamen(ordner) }
             override fun lies(pfad: String, stopp: () -> Boolean, nimm: (ByteArray, Int) -> Unit) = l.durch { z.lies(pfad, stopp, nimm) }
             override fun entferneTeil(name: String) = l.durch { z.entferneTeil(name) }
+            override fun inPapierkorb(datei: Eintrag, ziel: String) = l.durch { z.inPapierkorb(datei, ziel) }
+            override fun papierkorb() = l.durch { z.papierkorb() }
+            override fun entferneAusPapierkorb(pfad: String) = l.durch { z.entferneAusPapierkorb(pfad) }
+            override fun entferneLeerenOrdner(pfad: String) = l.durch { z.entferneLeerenOrdner(pfad) }
             override fun teildatei(name: String, fortsetzen: Boolean, voraus: Int): Teildatei {
                 val t = l.durch { z.teildatei(name, fortsetzen, voraus) }
                 return l.um(t)
@@ -137,6 +164,8 @@ class Stoerung(private val beiSchritt: Int, private val absturz: Boolean, privat
             override fun ordner(pfad: String) = l.durch { a.ordner(pfad) }
             override fun ordnerAnlegen(pfad: String) = l.durch { a.ordnerAnlegen(pfad) }
             override fun entferneTeil(name: String) = l.durch { a.entferneTeil(name) }
+            override fun inPapierkorb(datei: Eintrag, ziel: String) = l.durch { a.inPapierkorb(datei, ziel) }
+            override fun entferneLeerenOrdner(pfad: String) = l.durch { a.entferneLeerenOrdner(pfad) }
             override fun teildatei(name: String, fortsetzen: Boolean, voraus: Int) = l.um(l.durch { a.teildatei(name, fortsetzen, voraus) })
         }
     }
@@ -148,6 +177,9 @@ class Stoerung(private val beiSchritt: Int, private val absturz: Boolean, privat
             override fun merkeTeil(teil: Teilstand) = l.durch { g.merkeTeil(teil) }
             override fun vergissTeil(pfad: String) = l.durch { g.vergissTeil(pfad) }
             override fun merkeErsetzung(zeit: Long) = l.durch { g.merkeErsetzung(zeit) }
+            override fun vergiss(pfade: Collection<String>) = l.durch { g.vergiss(pfade) }
+            override fun merkeLoeschung(zeit: Long) = l.durch { g.merkeLoeschung(zeit) }
+            override var loeschenBereit: Boolean get() = g.loeschenBereit; set(v) = l.durch { g.loeschenBereit = v }
             override var marke: String? get() = g.marke; set(v) = l.durch { g.marke = v }
             override var nachholen: Set<String> get() = g.nachholen; set(v) = l.durch { g.nachholen = v }
         }

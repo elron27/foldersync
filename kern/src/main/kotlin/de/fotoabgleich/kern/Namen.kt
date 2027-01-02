@@ -11,6 +11,9 @@ object Namen {
     const val MARKER = "$ORDNER/ordnerpaar.txt"
     const val TEILE = "$ORDNER/teile"
     const val FASSUNGEN = "$ORDNER/ersetzte-fassungen"
+    /** Darin je Abgleich ein Ordner mit dem Zeitpunkt als Namen, darin die gelöschten Dateien unter ihrem alten Pfad. */
+    const val PAPIERKORB = "$ORDNER/papierkorb"
+    fun imPapierkorb(pfad: String) = pfad.startsWith("$PAPIERKORB/") && pfad.split('/', '\\').none { it == ".." || it == "." || it.isEmpty() }
 
     private val teil = Regex("[0-9a-f]{40}\\.part")
     fun istTeil(name: String) = teil.matches(name)

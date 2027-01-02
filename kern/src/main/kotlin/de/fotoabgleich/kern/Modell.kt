@@ -1,6 +1,6 @@
 package de.fotoabgleich.kern
 
-/** Wohin ein Ordnerpaar Dateien überträgt. Gelöscht wird in keiner Richtung. */
+/** Wohin ein Ordnerpaar Dateien überträgt. Löschungen gehen nur mit [Paar.loeschen] auf demselben Weg mit. */
 enum class Richtung(val text: String, /** Vom Handy zum NAS. */ val hoch: Boolean, /** Vom NAS zum Handy. */ val runter: Boolean) {
     ZUM_NAS("Vom Handy zum NAS", true, false),
     BEIDE("In beide Richtungen", true, true),
@@ -49,6 +49,8 @@ data class Teilstand(val pfad: String, val groesse: Long, val zeit: Long, val be
 interface Gedaechtnis {
     fun staende(): List<Stand>
     fun merke(staende: Collection<Stand>)
+    /** Danach ist eine Datei mit diesem Pfad auf beiden Seiten unbekannt, also neu. */
+    fun vergiss(pfade: Collection<String>)
     fun teile(): List<Teilstand>
     fun merkeTeil(teil: Teilstand)
     fun vergissTeil(pfad: String)
@@ -56,6 +58,15 @@ interface Gedaechtnis {
     fun merkeErsetzung(zeit: Long)
     /** Ausdrücklich erlaubte Ersetzungen, die noch nicht verbraucht sind. */
     var freigegebeneErsetzungen: Int
+    fun loeschungenSeit(zeit: Long): Int
+    fun merkeLoeschung(zeit: Long)
+    /** Ausdrücklich erlaubte Löschungen, die noch nicht verbraucht sind. */
+    var freigegebeneLoeschungen: Int
+    /**
+     * Ob seit dem Einschalten von [Paar.loeschen] schon festgehalten ist, was damals auf einer der beiden Seiten fehlte.
+     * Vorher wird nichts gelöscht: Was der Nutzer vor dem Einschalten gelöscht hat, bleibt auf der anderen Seite.
+     */
+    var loeschenBereit: Boolean
     /** Stand der Quelle beim letzten Lauf, siehe [Quelle.marke]. */
     var marke: String?
     /** Dateien, die der letzte Lauf nicht geschafft hat und die der nächste ohne vollständige Prüfung nachholt. */
@@ -72,6 +83,8 @@ data class Paar(
     val bestaetigt: Boolean = true,
     val richtung: Richtung = Richtung.ZUM_NAS,
     val konfliktregel: Konfliktregel = Konfliktregel.BEIDE_BEHALTEN,
+    /** Was auf der einen Seite gelöscht wurde, kommt auf der anderen in den Papierkorb der App. Nur in der [richtung] des Ordnerpaars. */
+    val loeschen: Boolean = false,
 )
 
 data class Takt(
@@ -101,7 +114,11 @@ enum class Meldungsart(/** Verhindert das Ergebnis "erfolgreich". */ val offen: 
     UEBERSPRUNGEN(true), FEHLER(true), BELEGT(true),
     /** Auf dem NAS gelöscht oder verschoben. */
     FEHLT_AM_NAS(false),
-    AM_NAS_GEAENDERT(false);
+    AM_NAS_GEAENDERT(false),
+    /** Auf der anderen Seite gelöscht und deshalb hier in den Papierkorb verschoben. */
+    NAS_PAPIERKORB(false), HANDY_PAPIERKORB(false),
+    /** Auf einer Seite gelöscht, auf der anderen bewusst behalten. Der Grund sagt, warum. */
+    BEHALTEN(false);
 
     val zumHandy get() = this == GEHOLT || this == HANDY_ERSETZT
 }
@@ -116,6 +133,7 @@ enum class Ergebnis(val text: String) {
     ABGEBROCHEN("abgebrochen"),
     VORSCHAU_OFFEN("wartet auf Bestätigung der Vorschau"),
     ERSETZEN_OFFEN("wartet auf Bestätigung zum Ersetzen"),
+    LOESCHEN_OFFEN("wartet auf Bestätigung zum Löschen"),
 }
 
 /** Das Sync-Protokoll eines Laufs. */
@@ -138,6 +156,10 @@ data class Bericht(
     val meldungen: List<Meldung> = emptyList(),
     /** Wie viele der [dateien] vom NAS aufs Handy gingen. */
     val geholt: Int = 0,
+    /** So viele Dateien kamen auf einer der beiden Seiten in den Papierkorb. */
+    val geloescht: Int = 0,
+    /** Zahl der Löschungen, für die eine Bestätigung fehlt. */
+    val loeschenOffen: Int = 0,
 ) {
     val hochgeladen get() = dateien - geholt
     /** Datenmenge geteilt durch die Dauer des Übertragens samt Prüfung der Kopie. null ohne Übertragung. */

@@ -35,7 +35,10 @@ fun interface Verbindungsart {
     fun verbinde(): Ziel
 }
 
-/** Ein Ordner, in den die App schreibt. Löschen kann die Schnittstelle nur Teildateien der App. */
+/**
+ * Ein Ordner, in den die App schreibt. Endgültig löschen kann die Schnittstelle nur Teildateien der App, leere Ordner und was
+ * schon im Papierkorb der App liegt. Eine Datei des Nutzers lässt sich nur dorthin verschieben.
+ */
 interface Schreibort {
     fun ordnerAnlegen(pfad: String)
     /** Namen der direkten Dateien in [ordner], leer, wenn es ihn nicht gibt. */
@@ -47,6 +50,20 @@ interface Schreibort {
      */
     fun teildatei(name: String, fortsetzen: Boolean, voraus: Int): Teildatei
     fun entferneTeil(name: String)
+
+    /**
+     * Verschiebt [datei] nach [ziel] in den Papierkorb, dessen Ordner es schon gibt. false, wenn dort nicht mehr genau diese Datei liegt,
+     * gemessen an Größe und Zeit. Dann bleibt alles, wie es ist.
+     */
+    fun inPapierkorb(datei: Eintrag, ziel: String): Boolean
+    /** Alles im Papierkorb, mit vollem Pfad ab [Namen.PAPIERKORB]. Leer, wenn es ihn nicht gibt. */
+    fun papierkorb(): List<Eintrag>
+    /** Verschiebt eine Datei aus dem Papierkorb nach [ziel]. Scheitert mit [Fehlerart.NAME_BELEGT], wenn es den Namen schon gibt. */
+    fun ausPapierkorb(pfad: String, ziel: String)
+    /** Löscht eine Datei im Papierkorb endgültig. */
+    fun entferneAusPapierkorb(pfad: String)
+    /** Entfernt einen Ordner nur, wenn er ganz leer ist. false, wenn es ihn danach noch gibt. */
+    fun entferneLeerenOrdner(pfad: String): Boolean
 }
 
 /** Das Handy, zum Ablegen von Dateien, die vom NAS kommen. Fehler nennen das Handy und nie das NAS. */
@@ -63,7 +80,6 @@ interface Handyablage : Schreibort {
 /**
  * Eine Verbindung zum Zielordner eines Ordnerpaars. Alle Pfade sind relativ zu diesem Ordner.
  * Fehler kommen als [Fehler], damit der Abgleich "gibt es nicht" nie mit "nicht lesbar" verwechselt.
- * Löschen kann die Schnittstelle nur Teildateien der App.
  */
 interface Ziel : Schreibort, Closeable {
     /** Alle Dateien samt Unterordnern, ohne Ordner der App und des NAS. Scheitert ganz oder gar nicht. */

@@ -6,6 +6,7 @@ import android.database.Cursor
 import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
 import androidx.core.database.sqlite.transaction
+import de.fotoabgleich.kern.Abgleich
 import de.fotoabgleich.kern.Bericht
 import de.fotoabgleich.kern.Ergebnis
 import de.fotoabgleich.kern.Fehlerart
@@ -56,9 +57,11 @@ data class Ordnerpaar(
     val richtung: Richtung = Richtung.ZUM_NAS,
     /** Gilt nur in beide Richtungen. */
     val konfliktregel: Konfliktregel = Konfliktregel.BEIDE_BEHALTEN,
+    /** Löschungen auf die andere Seite übertragen. */
+    val loeschen: Boolean = false,
 ) {
     val name get() = handyOrdner.substringAfterLast('/')
-    fun fuerKern() = Paar(kennung, filter, grosseVideosPruefen, bestaetigt, richtung, konfliktregel)
+    fun fuerKern() = Paar(kennung, filter, grosseVideosPruefen, bestaetigt, richtung, konfliktregel, loeschen)
 }
 
 enum class Anlass(val text: String) { HAND("von Hand"), ZEITPLAN("nach Zeitplan") }
@@ -70,7 +73,7 @@ data class Lauf(val id: Long, val paarId: Long, val name: String, val anlass: An
 data class Ankunft(val paarId: Long, val paarName: String, val pfad: String, val zumHandy: Boolean = false)
 
 /** Die Datenbank der App. Tabellen mit paar_id verschwinden mit ihrem Ordnerpaar, Dateien bleiben davon unberührt. */
-class Ablage(context: Context, name: String? = "fotoabgleich.db") : SQLiteOpenHelper(context, name, null, 2) {
+class Ablage(context: Context, name: String? = "fotoabgleich.db") : SQLiteOpenHelper(context, name, null, 3) {
     /** Zählt bei jeder Änderung hoch, die in der Oberfläche zu sehen ist. */
     val aenderung = MutableStateFlow(0)
     private fun geaendert() = aenderung.update { it + 1 }
@@ -81,7 +84,7 @@ class Ablage(context: Context, name: String? = "fotoabgleich.db") : SQLiteOpenHe
         db.execSQL(
             "CREATE TABLE paar(id INTEGER PRIMARY KEY, kennung TEXT NOT NULL UNIQUE, konto_id INTEGER NOT NULL REFERENCES konto(id) ON DELETE RESTRICT, handy TEXT NOT NULL, nas TEXT NOT NULL, " +
                 "richtung TEXT NOT NULL DEFAULT 'zum-nas', filter TEXT NOT NULL, videos_pruefen INTEGER NOT NULL, bestaetigt INTEGER NOT NULL, zeitplan TEXT, nur_laden INTEGER NOT NULL, wlans TEXT NOT NULL, " +
-                "zeitplan_seit INTEGER NOT NULL, vollstaendig INTEGER, geprueft INTEGER, marke TEXT, freigegeben INTEGER NOT NULL DEFAULT 0, gewarnt INTEGER NOT NULL DEFAULT 0, $KONFLIKT_SPALTE)"
+                "zeitplan_seit INTEGER NOT NULL, vollstaendig INTEGER, geprueft INTEGER, marke TEXT, freigegeben INTEGER NOT NULL DEFAULT 0, gewarnt INTEGER NOT NULL DEFAULT 0, $KONFLIKT_SPALTE, ${LOESCHEN_SPALTEN.joinToString()})"
         )
         db.execSQL(
             "CREATE TABLE stand(paar_id INTEGER NOT NULL REFERENCES paar(id) ON DELETE CASCADE, pfad TEXT NOT NULL, handy_groesse INTEGER NOT NULL, handy_zeit INTEGER NOT NULL, nas_pfad TEXT NOT NULL, " +
@@ -90,11 +93,12 @@ class Ablage(context: Context, name: String? = "fotoabgleich.db") : SQLiteOpenHe
         db.execSQL("CREATE TABLE teil(paar_id INTEGER NOT NULL REFERENCES paar(id) ON DELETE CASCADE, pfad TEXT NOT NULL, groesse INTEGER NOT NULL, zeit INTEGER NOT NULL, bestaetigt INTEGER NOT NULL, PRIMARY KEY(paar_id, pfad)) WITHOUT ROWID")
         db.execSQL("CREATE TABLE ersetzung(paar_id INTEGER NOT NULL REFERENCES paar(id) ON DELETE CASCADE, zeit INTEGER NOT NULL)")
         db.execSQL("CREATE INDEX ersetzung_zeit ON ersetzung(paar_id, zeit)")
+        LOESCHUNG.forEach(db::execSQL)
         db.execSQL("CREATE TABLE nachholen(paar_id INTEGER NOT NULL REFERENCES paar(id) ON DELETE CASCADE, pfad TEXT NOT NULL, PRIMARY KEY(paar_id, pfad)) WITHOUT ROWID")
         db.execSQL(
             "CREATE TABLE lauf(id INTEGER PRIMARY KEY, paar_id INTEGER NOT NULL, name TEXT NOT NULL, anlass TEXT NOT NULL, beginn INTEGER NOT NULL, voll INTEGER NOT NULL, ergebnis TEXT NOT NULL, dauer INTEGER NOT NULL, " +
                 "pruefen INTEGER NOT NULL, uebertragen INTEGER NOT NULL, dateien INTEGER NOT NULL, bytes INTEGER NOT NULL, uebernommen INTEGER NOT NULL, geprueft INTEGER NOT NULL, fehlerart TEXT, text TEXT NOT NULL, " +
-                "ersetzen_offen INTEGER NOT NULL, unterbrochen INTEGER NOT NULL, $GEHOLT_SPALTE)"
+                "ersetzen_offen INTEGER NOT NULL, unterbrochen INTEGER NOT NULL, $GEHOLT_SPALTE, ${GELOESCHT_SPALTEN.joinToString()})"
         )
         db.execSQL("CREATE INDEX lauf_beginn ON lauf(paar_id, beginn)")
         db.execSQL("CREATE TABLE meldung(lauf_id INTEGER NOT NULL REFERENCES lauf(id) ON DELETE CASCADE, pfad TEXT NOT NULL, art TEXT NOT NULL, grund TEXT NOT NULL)")
@@ -106,6 +110,12 @@ class Ablage(context: Context, name: String? = "fotoabgleich.db") : SQLiteOpenHe
         if (alt < 2) {
             db.execSQL("ALTER TABLE paar ADD COLUMN $KONFLIKT_SPALTE")
             db.execSQL("ALTER TABLE lauf ADD COLUMN $GEHOLT_SPALTE")
+        }
+        // Fassung 3 kennt Löschungen. Bei vorhandenen Ordnerpaaren bleibt das ausgeschaltet.
+        if (alt < 3) {
+            LOESCHEN_SPALTEN.forEach { db.execSQL("ALTER TABLE paar ADD COLUMN $it") }
+            GELOESCHT_SPALTEN.forEach { db.execSQL("ALTER TABLE lauf ADD COLUMN $it") }
+            LOESCHUNG.forEach(db::execSQL)
         }
     }
 
@@ -140,11 +150,11 @@ class Ablage(context: Context, name: String? = "fotoabgleich.db") : SQLiteOpenHe
 
     // ---- Ordnerpaare ----
 
-    fun paare() = frage("SELECT id, kennung, konto_id, handy, nas, filter, videos_pruefen, bestaetigt, zeitplan, nur_laden, wlans, zeitplan_seit, vollstaendig, geprueft, richtung, konflikt FROM paar ORDER BY id") {
+    fun paare() = frage("SELECT id, kennung, konto_id, handy, nas, filter, videos_pruefen, bestaetigt, zeitplan, nur_laden, wlans, zeitplan_seit, vollstaendig, geprueft, richtung, konflikt, loeschen FROM paar ORDER BY id") {
         Ordnerpaar(
             it.getLong(0), it.getString(1), it.getLong(2), it.getString(3), it.getString(4), filterAus(it.getString(5)), it.getInt(6) != 0, it.getInt(7) != 0, zeitplanAus(it.getString(8)),
             it.getInt(9) != 0, JSONArray(it.getString(10)).texte().toSet(), it.getLong(11), it.langOderNull(12), it.langOderNull(13),
-            RICHTUNGEN.entries.first { r -> r.value == it.getString(14) }.key, Konfliktregel.valueOf(it.getString(15)),
+            RICHTUNGEN.entries.first { r -> r.value == it.getString(14) }.key, Konfliktregel.valueOf(it.getString(15)), it.getInt(16) != 0,
         )
     }
     fun paar(id: Long) = paare().firstOrNull { it.id == id }
@@ -158,7 +168,7 @@ class Ablage(context: Context, name: String? = "fotoabgleich.db") : SQLiteOpenHe
         val w = werte(
             "filter" to filterText(p.filter), "videos_pruefen" to p.grosseVideosPruefen, "zeitplan" to zeitplanText(p.zeitplan), "nur_laden" to p.nurBeimLaden,
             "wlans" to JSONArray(p.wlans.toList()).toString(), "zeitplan_seit" to if (alt == null || alt.zeitplan != p.zeitplan) jetzt else alt.zeitplanSeit,
-            "richtung" to RICHTUNGEN.getValue(p.richtung), "konflikt" to p.konfliktregel.name,
+            "richtung" to RICHTUNGEN.getValue(p.richtung), "konflikt" to p.konfliktregel.name, "loeschen" to p.loeschen,
         )
         if (alt == null) {
             w.putAll(werte("kennung" to p.kennung, "konto_id" to p.kontoId, "handy" to p.handyOrdner, "nas" to p.nasOrdner, "bestaetigt" to false))
@@ -167,6 +177,8 @@ class Ablage(context: Context, name: String? = "fotoabgleich.db") : SQLiteOpenHe
         check(alt.kontoId == p.kontoId && alt.handyOrdner == p.handyOrdner && alt.nasOrdner == p.nasOrdner) { "Ordner eines Ordnerpaars sind fest" }
         // Mit anderen Filtern oder in anderer Richtung stimmt nicht mehr, was ohne vollständige Prüfung als erledigt gilt.
         if (alt.filter != p.filter || alt.richtung != p.richtung) w.putNull("marke")
+        // Was bis hier schon gelöscht wurde, war unter den alten Einstellungen gelöscht. Der nächste Abgleich hält das erst fest und löscht noch nichts.
+        if (alt.loeschen != p.loeschen || alt.filter != p.filter || alt.richtung != p.richtung) w.putAll(werte("loeschen_bereit" to false, "loeschen_frei" to 0))
         if (brauchtVorschau(alt, p)) w.put("bestaetigt", 0)
         // Eine Erlaubnis zum Ersetzen galt für das, was der Nutzer damals gesehen hat.
         if (alt.richtung != p.richtung || alt.konfliktregel != p.konfliktregel) w.put("freigegeben", 0)
@@ -181,6 +193,10 @@ class Ablage(context: Context, name: String? = "fotoabgleich.db") : SQLiteOpenHe
         writableDatabase.transaction { pfade.forEach { update("stand", werte("erneut" to true), "paar_id=? AND pfad=?", arrayOf("$paarId", it)) } }
         geaendert()
     }
+    /** Offene Löschungen ablehnen: Was jetzt fehlt, gilt dann als vor dem Einschalten gelöscht und bleibt auf der anderen Seite. */
+    fun behalteGeloeschtes(paarId: Long) = setze(paarId, "loeschen_bereit" to false, "loeschen_frei" to 0)
+    /** Ob im Papierkorb dieses Ordnerpaars noch etwas liegen kann. */
+    fun hatPapierkorb(paarId: Long, jetzt: Long) = frage("SELECT COUNT(*) FROM lauf WHERE paar_id=? AND geloescht>0 AND beginn>=${jetzt - (Abgleich.PAPIERKORB_TAGE + 1) * 24 * 3_600_000L}", paarId) { it.getInt(0) }.first() > 0
     fun gewarnt(paarId: Long): Long = frage("SELECT gewarnt FROM paar WHERE id=?", paarId) { it.getLong(0) }.firstOrNull() ?: 0
     fun merkeWarnung(paarId: Long, zeit: Long) = setze(paarId, "gewarnt" to zeit)
 
@@ -217,6 +233,7 @@ class Ablage(context: Context, name: String? = "fotoabgleich.db") : SQLiteOpenHe
     private fun laufWerte(b: Bericht, unterbrochen: Boolean) = werte(
         "beginn" to b.beginn, "voll" to b.vollstaendigGeprueft, "ergebnis" to b.ergebnis.name, "dauer" to b.dauerMs, "pruefen" to b.pruefenMs, "uebertragen" to b.uebertragenMs, "dateien" to b.dateien,
         "bytes" to b.bytes, "uebernommen" to b.uebernommen, "geprueft" to b.geprueft, "fehlerart" to b.fehlerart?.name, "text" to b.text, "ersetzen_offen" to b.ersetzenOffen, "unterbrochen" to unterbrochen, "geholt" to b.geholt,
+        "geloescht" to b.geloescht, "loeschen_offen" to b.loeschenOffen,
     )
 
     /** Beim Start des Prozesses kann kein Lauf aktiv sein. Was noch so dasteht, wurde mitsamt der App beendet. */
@@ -232,11 +249,11 @@ class Ablage(context: Context, name: String? = "fotoabgleich.db") : SQLiteOpenHe
     }
     fun startsNachZeitplan(paarId: Long, seit: Long) = frage("SELECT beginn FROM lauf WHERE paar_id=? AND anlass='ZEITPLAN' AND beginn>=?", paarId, seit) { it.getLong(0) }
     private fun liesLaeufe(wo: String, hoechstens: Int) = frage(
-        "SELECT id, paar_id, name, anlass, beginn, voll, ergebnis, dauer, pruefen, uebertragen, dateien, bytes, uebernommen, geprueft, fehlerart, text, ersetzen_offen, unterbrochen, geholt FROM lauf $wo ORDER BY beginn DESC, id DESC LIMIT $hoechstens"
+        "SELECT id, paar_id, name, anlass, beginn, voll, ergebnis, dauer, pruefen, uebertragen, dateien, bytes, uebernommen, geprueft, fehlerart, text, ersetzen_offen, unterbrochen, geholt, geloescht, loeschen_offen FROM lauf $wo ORDER BY beginn DESC, id DESC LIMIT $hoechstens"
     ) {
         val b = Bericht(
             it.getLong(4), it.getInt(5) != 0, Ergebnis.valueOf(it.getString(6)), it.getLong(7), it.getLong(8), it.getLong(9), it.getInt(10), it.getLong(11), it.getInt(12), it.getInt(13),
-            it.getString(14)?.let(Fehlerart::valueOf), it.getString(15), it.getInt(16), geholt = it.getInt(18),
+            it.getString(14)?.let(Fehlerart::valueOf), it.getString(15), it.getInt(16), geholt = it.getInt(18), geloescht = it.getInt(19), loeschenOffen = it.getInt(20),
         )
         Lauf(it.getLong(0), it.getLong(1), it.getString(2), Anlass.valueOf(it.getString(3)), b, it.getInt(17) != 0)
     }
@@ -249,7 +266,7 @@ class Ablage(context: Context, name: String? = "fotoabgleich.db") : SQLiteOpenHe
     fun gedaechtnis(paarId: Long): Gedaechtnis = PaarGedaechtnis(paarId)
 
     private inner class PaarGedaechtnis(private val paar: Long) : Gedaechtnis {
-        private val einstellung = frage("SELECT filter, richtung FROM paar WHERE id=?", paar) { it.getString(0) to it.getString(1) }.firstOrNull() ?: ("" to "")
+        private val einstellung = frage("SELECT filter, richtung, loeschen FROM paar WHERE id=?", paar) { Triple(it.getString(0), it.getString(1), it.getInt(2)) }.firstOrNull() ?: Triple("", "", 0)
         override fun staende() = frage("SELECT pfad, handy_groesse, handy_zeit, nas_pfad, nas_groesse, nas_zeit, sha, fehlt, erneut, handy_weg FROM stand WHERE paar_id=?", paar) {
             Stand(it.getString(0), it.getLong(1), it.getLong(2), it.getString(3), it.getLong(4), it.getLong(5), it.getString(6), it.getInt(7) != 0, it.getInt(8) != 0, it.getInt(9) != 0)
         }
@@ -277,6 +294,19 @@ class Ablage(context: Context, name: String? = "fotoabgleich.db") : SQLiteOpenHe
         override var freigegebeneErsetzungen: Int
             get() = frage("SELECT freigegeben FROM paar WHERE id=?", paar) { it.getInt(0) }.firstOrNull() ?: 0
             set(n) = setze(paar, "freigegeben" to n)
+        override fun vergiss(pfade: Collection<String>) = writableDatabase.transaction { pfade.forEach { delete("stand", "paar_id=? AND pfad=?", arrayOf("$paar", it)) } }
+        override fun loeschungenSeit(zeit: Long) = frage("SELECT COUNT(*) FROM loeschung WHERE paar_id=? AND zeit>=$zeit", paar) { it.getInt(0) }.first()
+        override fun merkeLoeschung(zeit: Long) {
+            writableDatabase.insertOrThrow("loeschung", null, werte("paar_id" to paar, "zeit" to zeit))
+            writableDatabase.delete("loeschung", "paar_id=? AND zeit<${zeit - 7 * 24 * 3_600_000L}", arrayOf("$paar"))
+        }
+        override var freigegebeneLoeschungen: Int
+            get() = frage("SELECT loeschen_frei FROM paar WHERE id=?", paar) { it.getInt(0) }.firstOrNull() ?: 0
+            set(n) = setze(paar, "loeschen_frei" to n)
+        override var loeschenBereit: Boolean
+            get() = frage("SELECT loeschen_bereit FROM paar WHERE id=?", paar) { it.getInt(0) != 0 }.firstOrNull() ?: false
+            // Wie bei der Marke: Was unter anderen Einstellungen festgehalten wurde, gilt nicht mehr.
+            set(b) { writableDatabase.update("paar", werte("loeschen_bereit" to b), "id=? AND filter=? AND richtung=? AND loeschen=${einstellung.third}", arrayOf("$paar", einstellung.first, einstellung.second)) }
         override var marke: String?
             get() = frage("SELECT marke FROM paar WHERE id=?", paar) { it.getString(0) }.firstOrNull()
             // Hat der Nutzer während des Laufs die Filter oder die Richtung geändert, gilt dessen Marke nicht mehr.
@@ -289,6 +319,9 @@ class Ablage(context: Context, name: String? = "fotoabgleich.db") : SQLiteOpenHe
     companion object {
         private const val KONFLIKT_SPALTE = "konflikt TEXT NOT NULL DEFAULT 'BEIDE_BEHALTEN'"
         private const val GEHOLT_SPALTE = "geholt INTEGER NOT NULL DEFAULT 0"
+        private val LOESCHEN_SPALTEN = listOf("loeschen INTEGER NOT NULL DEFAULT 0", "loeschen_bereit INTEGER NOT NULL DEFAULT 0", "loeschen_frei INTEGER NOT NULL DEFAULT 0")
+        private val GELOESCHT_SPALTEN = listOf("geloescht INTEGER NOT NULL DEFAULT 0", "loeschen_offen INTEGER NOT NULL DEFAULT 0")
+        private val LOESCHUNG = listOf("CREATE TABLE loeschung(paar_id INTEGER NOT NULL REFERENCES paar(id) ON DELETE CASCADE, zeit INTEGER NOT NULL)", "CREATE INDEX loeschung_zeit ON loeschung(paar_id, zeit)")
         /** So stehen die Richtungen in der Datenbank. */
         private val RICHTUNGEN = mapOf(Richtung.ZUM_NAS to "zum-nas", Richtung.BEIDE to "beide", Richtung.ZUM_HANDY to "zum-handy")
         /** Ob nach dieser Änderung Dateien auf einem Weg unterwegs wären, den es vorher nicht gab. */
