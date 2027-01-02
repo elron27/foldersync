@@ -22,6 +22,7 @@ import kotlin.random.Random
  * - Unter einem endgültigen Namen liegt nie eine unvollständige Datei.
  * - Keine Datei des Nutzers wird gelöscht. Nur mit [Paar.loeschen] kommt eine Datei, die auf der anderen Seite gelöscht wurde,
  *   in den Papierkorb der App auf ihrer Seite. Endgültig weg ist sie erst nach [PAPIERKORB_TAGE] Tagen. Ersetzt wird nur, was die App selbst abgelegt hat, und die alte Fassung bleibt.
+ *   Auf dem Handy umgezogen wird nur, was auf dem NAS mit gleichem Inhalt an einem anderen Platz liegt.
  * - Der gemerkte Stand sagt nie "abgeglichen", bevor die Datei geprüft an ihrem Platz liegt.
  */
 class Abgleich(
@@ -47,6 +48,7 @@ class Abgleich(
     private val bytes = AtomicLong()
     private val uebernommen = AtomicInteger()
     private val geloescht = AtomicInteger()
+    private val verschoben = AtomicInteger()
     private val loeschungen = ConcurrentLinkedQueue<Schritt.Loeschen>()
     /** Lag schon von einem früheren Lauf am Ziel und zählt deshalb nicht zur Geschwindigkeit. */
     private val fortgesetzt = AtomicLong()
@@ -101,7 +103,7 @@ class Abgleich(
                 val kandidaten = if (voll || richtung.runter || paar.loeschen) null else kandidaten(staende)
                 voll = kandidaten == null
 
-                val handy: Handyseite
+                var handy: Handyseite
                 val nas: Map<String, Eintrag>
                 var loeschen = false
                 if (kandidaten == null) {
@@ -123,7 +125,11 @@ class Abgleich(
                 geprueft = handy.erlaubt.size
                 meldungen += handy.fehler
                 val planer = planer(handy, nas, staende, loeschen)
-                val (ersetzen, neu) = klaere(planer, planer.plane(handy.erlaubt)).partition { it.ersetzt }
+                val geklaert = klaere(planer, planer.plane(handy.erlaubt))
+                // Vor dem Löschen: Was auf dem NAS nur umgezogen ist, gilt nicht als gelöscht.
+                val umzug = zieheUm(geklaert, handy, nas)
+                handy = umzug.handy
+                val (ersetzen, neu) = umzug.uebrig.partition { it.ersetzt }
                 raeumeTeileAuf((neu + ersetzen).filter { !it.zumHandy }.map { it.datei })
 
                 uebertragenAb = System.nanoTime()
@@ -164,7 +170,7 @@ class Abgleich(
         }
         return Bericht(
             beginn, voll, ergebnis, dauer, dauer - uebertragen, uebertragen, dateien.get(), bytes.get(), uebernommen.get(), geprueft,
-            fehler?.art, fehler?.message ?: ergebnis.text, ersetzenOffen, meldungen.toList(), geholt.get(), geloescht.get(), loeschenOffen,
+            fehler?.art, fehler?.message ?: ergebnis.text, ersetzenOffen, meldungen.toList(), geholt.get(), geloescht.get(), loeschenOffen, verschoben.get(),
         )
     }
 
@@ -329,6 +335,82 @@ class Abgleich(
         }
         return if (quelle.eintrag(h.pfad) == h) md.digest().hex() else null
     }
+
+    // ---- Auf dem NAS verschoben ----
+
+    private class Umzug(val uebrig: List<Schritt.Uebertragung>, val handy: Handyseite)
+
+    /**
+     * Fehlt eine bekannte Datei auf dem NAS und liegt derselbe Inhalt dort neu an einem anderen Platz, hat der Nutzer sie verschoben oder umbenannt.
+     * Dann zieht sie auf dem Handy mit um, statt noch einmal herunterzukommen. Was sich nicht umziehen lässt, wird ganz normal geholt.
+     */
+    private fun zieheUm(schritte: List<Schritt.Uebertragung>, handy: Handyseite, nas: Map<String, Eintrag>): Umzug {
+        val holen = schritte.filterIsInstance<Schritt.Holen>()
+        if (holen.isEmpty()) return Umzug(schritte, handy)
+        val staende = gedaechtnis.staende()
+        // Leere Dateien haben alle denselben Inhalt, der beweist hier nichts.
+        val vermisst = staende.filter { !it.ausstehend && !it.erneut && !it.handyWeg && it.nasGroesse > 0 && it.sha.isNotEmpty() && Namen.schluessel(it.nasPfad) !in nas }
+        if (vermisst.isEmpty()) return Umzug(schritte, handy)
+        val amHandy = handy.erlaubt.associateBy { it.pfad }
+        val frei = vermisst.filter { amHandy[it.pfad]?.groesse == it.handyGroesse }.groupByTo(HashMap()) { it.nasGroesse }
+        // Die zweite Fassung nach einem Konflikt hat ihren Platz schon.
+        val wartet = staende.filter { it.ausstehend }.mapTo(HashSet()) { it.pfad }
+        val fragen = holen.filter { it.nas.groesse in frei && it.pfad !in wartet }
+        val ort = handyablage!!
+        val umgezogen = ConcurrentHashMap<Schritt, Pair<Stand, Eintrag>>()
+        val fertig = AtomicInteger()
+
+        fun eine(z: Ziel, s: Schritt.Holen) {
+            val n = s.nas
+            val da = frei.getValue(n.groesse)
+            if (synchronized(frei) { da.isEmpty() }) return
+            val sha = pruefsumme(z, n.pfad)
+            // Liegt ein Foto mehrfach vor, zieht am liebsten das mit demselben Namen um.
+            val alt = synchronized(frei) { da.filter { it.sha == sha }.let { l -> l.find { ohneOrdner(it.nasPfad) == ohneOrdner(n.pfad) } ?: l.firstOrNull() }?.also { da -= it } } ?: return
+            var ok = false
+            try {
+                val h = amHandy.getValue(alt.pfad)
+                if (!zeitGleich(h.zeit, alt.handyZeit) && pruefsumme(h) != sha) return
+                // Seit dem Auflisten kann Zeit vergangen sein. Liegt die Datei doch noch am alten Platz, ist die neue nur eine Kopie.
+                if (z.eintrag(alt.nasPfad) != null || z.eintrag(n.pfad)?.copy(pfad = n.pfad) != n) return
+                haltAn()
+                val ordner = ordnerAufHandy.computeIfAbsent(ordnerVon(s.pfad), ort::ordner)
+                val ziel = (if (ordner.isEmpty()) "" else "$ordner/") + ohneOrdner(s.pfad)
+                if (!ort.verschiebe(h, ziel)) return
+                ok = true
+                // Erst umziehen, dann merken: Nach einem Abbruch dazwischen findet der nächste Lauf auf beiden Seiten dieselbe Datei am neuen Platz.
+                gedaechtnis.merke(listOf(Stand(ziel, h.groesse, h.zeit, n.pfad, n.groesse, n.zeit, sha)))
+                gedaechtnis.vergiss(listOf(alt.pfad))
+                ort.angekommen(ziel)
+                umgezogen[s] = alt to h.copy(pfad = ziel)
+                verschoben.incrementAndGet()
+                val m = Meldung(ziel, Meldungsart.HANDY_VERSCHOBEN, "Vorher: ${alt.pfad}")
+                meldungen += m
+                angekommen(m, 0)
+            } finally { if (!ok) synchronized(frei) { da += alt } }
+        }
+        verteile(fragen, takt.verbindungen, { it.pfad }) { z, s ->
+            // Gilt der Fehler nur dieser Datei, nennt ihn das Holen gleich danach.
+            try { eine(z, s) } catch (x: Fehler) { if (x.art.laufweit && x.art != Fehlerart.KEIN_SCHREIBRECHT) throw x }
+            melde(Fortschritt(Phase.PRUEFEN, fertig.incrementAndGet(), fragen.size, datei = s.pfad))
+        }
+        if (umgezogen.isEmpty()) return Umzug(schritte, handy)
+
+        val alte = umgezogen.values.mapTo(HashSet()) { it.first.pfad }
+        loeschungen.removeIf { it.handy != null && it.stand.pfad in alte }
+        meldungen.removeIf { it.art == Meldungsart.FEHLT_AM_NAS && it.pfad in alte }
+        // Ein Ordner, den es auf dem NAS nicht mehr gibt, bleibt auf dem Handy nicht leer zurück.
+        leise { mitZiel { z ->
+            for (o in alte.map(::ordnerVon).distinct().sortedByDescending { it.length }) {
+                var ordner = o
+                while (ordner.isNotEmpty() && !z.ordnerDa(Namen.zielPfad(ordner)) && ort.entferneLeerenOrdner(ordner)) ordner = ordnerVon(ordner)
+            }
+        } }
+        ordnerAufHandy.clear()
+        val neue = umgezogen.values.map { it.second }
+        return Umzug(schritte.filter { !umgezogen.containsKey(it) }, Handyseite(handy.erlaubt.filter { it.pfad !in alte } + neue, handy.alle - alte + neue.map { it.pfad }, handy.gefiltert, handy.fehler, handy.ausgelassen))
+    }
+    private fun ohneOrdner(pfad: String) = pfad.substringAfterLast('/')
 
     // ---- Übertragen ----
 

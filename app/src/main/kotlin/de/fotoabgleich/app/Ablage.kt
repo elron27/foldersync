@@ -228,7 +228,7 @@ class Ablage(context: Context, name: String? = "fotoabgleich.db") : SQLiteOpenHe
     /** Notiert während des Laufs, was schon angekommen ist. */
     fun merkeAngekommen(laufId: Long, neu: List<Meldung>, bytes: Long) = writableDatabase.transaction {
         schreibe(laufId, neu)
-        execSQL("UPDATE lauf SET dateien=dateien+?, bytes=bytes+?, geholt=geholt+? WHERE id=?", arrayOf<Any>(neu.size, bytes, neu.count { it.art.zumHandy }, laufId))
+        execSQL("UPDATE lauf SET dateien=dateien+?, bytes=bytes+?, geholt=geholt+? WHERE id=?", arrayOf<Any>(neu.count { it.art != Meldungsart.HANDY_VERSCHOBEN }, bytes, neu.count { it.art.zumHandy }, laufId))
     }
     /** Die Dateien, die in diesen Läufen auf dem NAS oder auf dem Handy angekommen sind. */
     fun angekommen(laeufe: Collection<Lauf>): List<Ankunft> = laeufe.flatMap { l ->
@@ -253,11 +253,11 @@ class Ablage(context: Context, name: String? = "fotoabgleich.db") : SQLiteOpenHe
     }
     fun startsNachZeitplan(paarId: Long, seit: Long) = frage("SELECT beginn FROM lauf WHERE paar_id=? AND anlass='ZEITPLAN' AND beginn>=?", paarId, seit) { it.getLong(0) }
     private fun liesLaeufe(wo: String, hoechstens: Int) = frage(
-        "SELECT id, paar_id, name, anlass, beginn, voll, ergebnis, dauer, pruefen, uebertragen, dateien, bytes, uebernommen, geprueft, fehlerart, text, ersetzen_offen, unterbrochen, geholt, geloescht, loeschen_offen FROM lauf $wo ORDER BY beginn DESC, id DESC LIMIT $hoechstens"
+        "SELECT id, paar_id, name, anlass, beginn, voll, ergebnis, dauer, pruefen, uebertragen, dateien, bytes, uebernommen, geprueft, fehlerart, text, ersetzen_offen, unterbrochen, geholt, geloescht, loeschen_offen, (SELECT COUNT(*) FROM meldung WHERE lauf_id=lauf.id AND art='HANDY_VERSCHOBEN') FROM lauf $wo ORDER BY beginn DESC, id DESC LIMIT $hoechstens"
     ) {
         val b = Bericht(
             it.getLong(4), it.getInt(5) != 0, Ergebnis.valueOf(it.getString(6)), it.getLong(7), it.getLong(8), it.getLong(9), it.getInt(10), it.getLong(11), it.getInt(12), it.getInt(13),
-            it.getString(14)?.let(Fehlerart::valueOf), it.getString(15), it.getInt(16), geholt = it.getInt(18), geloescht = it.getInt(19), loeschenOffen = it.getInt(20),
+            it.getString(14)?.let(Fehlerart::valueOf), it.getString(15), it.getInt(16), geholt = it.getInt(18), geloescht = it.getInt(19), loeschenOffen = it.getInt(20), verschoben = it.getInt(21),
         )
         Lauf(it.getLong(0), it.getLong(1), it.getString(2), Anlass.valueOf(it.getString(3)), b, it.getInt(17) != 0)
     }

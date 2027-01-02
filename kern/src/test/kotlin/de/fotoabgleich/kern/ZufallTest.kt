@@ -15,7 +15,7 @@ import kotlin.test.assertTrue
 /**
  * Zufällige Folgen aus Anlegen, Ändern, Löschen und Umbenennen auf beiden Seiten, dazwischen Abgleiche mit Abstürzen und Abrissen.
  * Nach jedem Abgleich gilt: Jeder Inhalt, der am NAS lag, liegt dort noch irgendwo. Auf dem Handy ist nichts anders, wenn nur gesichert wird,
- * sonst liegt auch dort jeder Inhalt noch irgendwo, und kein Name ist verschwunden.
+ * sonst liegt auch dort jeder Inhalt noch so oft wie zuvor. Ein Name verschwindet nur, wenn die Datei auf dem NAS dort auch nicht mehr liegt.
  */
 @Execution(ExecutionMode.CONCURRENT)
 class ZufallTest {
@@ -67,6 +67,7 @@ class ZufallTest {
                 val s = if (!letzte && z.nextInt(3) > 0) Stoerung(1 + z.nextInt(60), z.nextBoolean(), z.nextBoolean()) else null
                 val handyVorher = dateien(handy).associate { it.path to (it.summe() to it.lastModified()) }
                 val nasVorher = dateien(nas).filter { !Namen.istTeil(it.name) }.map { it.summe() }.toSet()
+                val amNasVorher = dateien(nas).map { it.relativeTo(nas).path }
                 val ablage = if (richtung.runter) OrdnerAblage(handy) else null
                 fun lauf(s: Stoerung?) = Abgleich(Paar("k", richtung = richtung, konfliktregel = regel, loeschen = loeschen), OrdnerQuelle(handy), s?.um(art) ?: art, s?.um(g) ?: g, takt, { uhr }, handyablage = ablage?.let { s?.um(it) ?: it }).laufe(true)
                 val r = lauf(s)
@@ -75,7 +76,12 @@ class ZufallTest {
                 val handyNachher = dateien(handy).associate { it.path to (it.summe() to it.lastModified()) }
                 if (!richtung.runter) assertEquals(handyVorher, handyNachher, wo) else {
                     val eigene = handyNachher.filterKeys { !Namen.istTeil(File(it).name) }
-                    if (!loeschen) assertTrue(eigene.keys.containsAll(handyVorher.keys.filter { !Namen.istTeil(File(it).name) }), "$wo: ein Name auf dem Handy ist verschwunden")
+                    if (!loeschen) {
+                        val vorher = handyVorher.filterKeys { !Namen.istTeil(File(it).name) }
+                        for (p in vorher.keys - eigene.keys) assertTrue(amNasVorher.none { it.equals(Namen.zielPfad(File(p).relativeTo(handy).path), true) }, "$wo: $p ist auf dem Handy verschwunden")
+                        val jetztDa = eigene.values.groupingBy { it.first }.eachCount()
+                        vorher.values.groupingBy { it.first }.eachCount().forEach { (inhalt, n) -> assertTrue(jetztDa.getOrDefault(inhalt, 0) >= n, "$wo: eine Datei auf dem Handy ist verschwunden") }
+                    }
                     assertTrue(eigene.values.map { it.first }.containsAll(handyVorher.filterKeys { !Namen.istTeil(File(it).name) }.values.map { it.first }), "$wo: ein Inhalt auf dem Handy ist verschwunden")
                     eigene.forEach { (p, i) -> assertTrue(i.first in bekannt, "$wo: $p ist auf dem Handy unvollständig") }
                 }
@@ -100,8 +106,8 @@ class ZufallTest {
     /** Ein zweiter ungestörter Abgleich hat nichts mehr zu übertragen, und jede nicht gemeldete Datei ist auf beiden Seiten da. */
     private fun ruhe(handy: File, nas: File, g: Gedaechtnis, richtung: Richtung, r: Bericht, wo: String, lauf: () -> Bericht) {
         fun bild(o: File) = o.walkTopDown().onEnter { it.name != "teile" }.filter { it.isFile }.associate { it.path to it.summe() }
-        // War ein Name belegt und die andere Datei dazu wurde in diesem Lauf gelöscht, ist er erst jetzt frei. Die wartende Datei kommt dann einen Lauf später.
-        if (r.geloescht > 0 && r.meldungen.any { it.art == Meldungsart.BELEGT }) { lauf() }
+        // War ein Name belegt und die andere Datei dazu wurde in diesem Lauf gelöscht oder ist umgezogen, ist er erst jetzt frei. Die wartende Datei kommt dann einen Lauf später.
+        if (r.geloescht + r.verschoben > 0 && r.meldungen.any { it.art == Meldungsart.BELEGT }) { lauf() }
         val vorher = bild(handy) + bild(nas); val zweiter = lauf()
         assertEquals(0, zweiter.dateien + zweiter.geloescht, "$wo: kommt nicht zur Ruhe ${zweiter.meldungen}"); assertEquals(vorher, bild(handy) + bild(nas), wo)
         assertEquals(0, File(handy, Namen.TEILE).list().orEmpty().size, wo)

@@ -29,6 +29,13 @@ open class OrdnerAblage(protected val wurzel: File) : Handyablage {
 
     override fun inPapierkorb(datei: Eintrag, ziel: String): Boolean {
         require(Namen.imPapierkorb(ziel))
+        return benenneUm(datei, ziel)
+    }
+    override fun verschiebe(datei: Eintrag, ziel: String): Boolean {
+        require(listOf(datei.pfad, ziel).none { p -> p.isEmpty() || p.split('/').any { it == Namen.ORDNER || it == ".." } })
+        return benenneUm(datei, ziel)
+    }
+    private fun benenneUm(datei: Eintrag, ziel: String): Boolean {
         val von = f(datei.pfad); val nach = f(ziel)
         if (!von.isFile || von.length() != datei.groesse || !zeitGleich(von.lastModified(), datei.zeit)) return false
         if (nach.exists()) throw Fehler(Fehlerart.NAME_BELEGT)
