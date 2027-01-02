@@ -147,7 +147,7 @@ class OberflaecheTest : AppTest() {
     // Den Dialog dahinter prüft kein Test: Mit einem Textfeld im Dialog kommt Compose in Robolectric nie zur Ruhe.
     @Test fun `nur wer vom NAS holt, kann auf dem Handy einen neuen Ordner anlegen`() {
         konto(); handy("A"); zu(Seite.PaarBearbeiten(null)); tippe("Ordner wählen"); tippe("DCIM"); warte("A", false); ui.onNodeWithText("Neuer Ordner").assertDoesNotExist(); tippe("Abbrechen")
-        waehle("Zum Handy"); rolle("Hole"); tippe("Ordner wählen"); tippe("DCIM"); warte("Neuer Ordner", false)
+        waehle("Zum Handy"); rolle("Hole"); tippe("Ordner wählen"); warte("Neuer Ordner", false); tippe("DCIM"); warte("Neuer Ordner", false)
     }
 
     @Test fun `viele Ersetzungen muessen erst erlaubt werden`() {
@@ -238,6 +238,8 @@ class OberflaecheTest : AppTest() {
         jetzt = System.currentTimeMillis() - 3_600_000; vonHand(a); zu(Seite.Start); warte("nichts Neues"); warteAufZeile("Events, 10 Dateien, in beide Richtungen, aktuell"); ui.onNode(androidx.compose.ui.test.hasScrollToNodeAction()).performScrollToNode(hasText("nichts Neues", true)); bild("18-start-beide")
         zu(Seite.Protokoll(null)); warte("Dateien angekommen"); Thread.sleep(1500); bild("19-verlauf-beide"); zu(Seite.LaufDetail(app.ablage.laeufe(a).first().id)); warte("sind angekommen"); Thread.sleep(1000); bild("20-lauf-beide"); zu(Seite.Paar(a)); warte("ist aktuell"); bild("21-ordnerpaar-beide")
         aktiv.value = mapOf(a to Fortschritt(Phase.UEBERTRAGEN, 31, 48, 190_000_000, 320_000_000, "Urlaub/IMG_1.jpg", 8_000_000, 62e6, listOf(Ordnerstand("Wandern", 20, 0), Ordnerstand("Events", 9, 3, 2), Ordnerstand("Urlaub", 19, 0, 12)))); zu(Seite.Start); warte("31 von 48"); bild("22-laeuft-beide"); aktiv.value = emptyMap()
+        // Lange Namen mit Trennzeichen und der Hinweis zum Akku
+        app.ablage.loeschePaar(a); foto("Foto-Wanderungen_Sommer", "a.jpg", landschaft(9)); val c = paar("Foto-Wanderungen_Sommer", Zeitplan.Taeglich(LocalTime.of(2, 0))); vonHand(c); akku(false); zu(Seite.Start); warte("schränkt die App"); bild("23-hinweis"); zu(Seite.Paar(c)); warte("ist aktuell"); bild("24-langer-name"); akku(true)
     }
     /** Ein gezeichnetes Bild, damit die Vorschaubilder etwas zeigen. */
     private fun landschaft(n: Int): ByteArray {

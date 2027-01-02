@@ -21,6 +21,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
 import de.fotoabgleich.app.FotoApp
 import de.fotoabgleich.app.LOKALES_NETZ
 import de.fotoabgleich.app.Ordnerpaar
@@ -71,7 +72,7 @@ class Mangel(val titel: String, val text: String, val knopf: String, /** Ohne da
 }
 /** Zeigt das wichtigste fehlende Recht und führt direkt zur passenden Einstellung. */
 @Composable fun Rechtehinweis(app: FotoApp, weg: Weg, netz: Boolean, dateien: Boolean) = rechtemangel(app, weg, netz, dateien)?.let { Mangelhinweis(it) } ?: Unit
-@Composable fun Mangelhinweis(m: Mangel) = Hinweis("${m.titel} ${m.text}", m.knopf, m.behebe)
+@Composable fun Mangelhinweis(m: Mangel) = Hinweis("${m.titel} ${m.text}", m.knopf, m.behebe, oben = 12.dp)
 
 /** Nennt ausgebliebene Abgleiche und die Ursache, die der Nutzer beheben kann. */
 @Composable fun Zeitplanhinweis(app: FotoApp, weg: Weg, paare: List<Ordnerpaar>) {
@@ -85,9 +86,9 @@ class Mangel(val titel: String, val text: String, val knopf: String, /** Ohne da
         val text = neu.entries.joinToString("\n") { (name, t) -> "$name: " + t.takeLast(31).joinToString(", ") { tag.format(it.atZone(ZoneId.systemDefault())) } }
         Hinweis(
             "An diesen Tagen lief kein Abgleich nach Zeitplan:\n$text\nDas Handy war nicht im passenden WLAN, oder Android hat die App nicht geweckt." + if (istHonor()) " Auf Honor-Handys liegt das oft an der Einstellung App-Start." else "",
-            "Einstellungen prüfen", { weg.zu(Seite.Hintergrund) }, "Ausblenden" to { app.ablage.merkeEinstellung(GESEHEN, "${System.currentTimeMillis()}") },
+            "Einstellungen prüfen", { weg.zu(Seite.Hintergrund) }, "Ausblenden" to { app.ablage.merkeEinstellung(GESEHEN, "${System.currentTimeMillis()}") }, oben = 12.dp,
         )
-    } else if (c.akkuBeschraenkt()) Hinweis("Android schränkt die App im Hintergrund ein. Abgleiche nach Zeitplan können ausbleiben.", "Einschränkung aufheben", { c.akkuFreigeben() })
+    } else if (c.akkuBeschraenkt()) Hinweis("Android schränkt die App im Hintergrund ein. Abgleiche nach Zeitplan können ausbleiben.", "Einschränkung aufheben", { c.akkuFreigeben() }, oben = 12.dp)
 }
 private const val GESEHEN = "ausgeblieben_gesehen"
 

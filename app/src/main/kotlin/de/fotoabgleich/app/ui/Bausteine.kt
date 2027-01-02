@@ -77,6 +77,7 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.core.view.WindowCompat
 import de.fotoabgleich.app.FotoApp
@@ -219,8 +220,11 @@ fun LazyListScope.abschnitt(titel: String) = item { Zwischentitel(titel) }
 @Composable fun Zwischentitel(titel: String) = Text(titel, Modifier.padding(RAND, 16.dp, RAND, 10.dp).semantics { heading() }, style = MaterialTheme.typography.titleSmall)
 
 /** Die große Aussage einer Seite im Farbfeld, darunter eine ruhige Zeile. */
+/** Ordnernamen wie Fotos-Wanderung brechen Androids Texte sonst mitten im Wort um statt nach dem Trennzeichen. */
+fun umbrechbar(text: String) = text.replace(Regex("(?<=[\\p{L}\\p{N}][-_])(?=[\\p{L}\\p{N}])"), "\u200B")
+
 @Composable fun Aussage(titel: String, text: String? = null, feld: Feldfarbe = farben.ruhig) {
-    Text(titel, Modifier.semantics { heading() }, style = MaterialTheme.typography.displaySmall)
+    Text(umbrechbar(titel), Modifier.semantics { heading() }, style = MaterialTheme.typography.displaySmall)
     if (!text.isNullOrEmpty()) Text(text, Modifier.padding(top = 8.dp), style = MaterialTheme.typography.bodyMedium, color = leiseAuf(feld))
 }
 @Composable fun Trenner() = HorizontalDivider(Modifier.padding(horizontal = 16.dp), color = farben.linie)
@@ -284,7 +288,7 @@ private const val NAMEN = 200
     Row(modifier.fillMaxWidth().heightIn(min = 56.dp).padding(16.dp, 7.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
         Spacer(Modifier.size(8.dp, 36.dp).clip(RoundedCornerShape(4.dp)).background(farbe))
         Column(Modifier.weight(1f)) {
-            Text(name, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text(umbrechbar(name), style = MaterialTheme.typography.titleMedium, maxLines = 3, overflow = TextOverflow.Ellipsis)
             if (!unter.isNullOrEmpty()) Text(unter, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         if (eng) Column(Modifier.widthIn(min = STRECKE, max = 180.dp), Arrangement.spacedBy(4.dp), Alignment.End) { strecke(); stand() }
@@ -320,8 +324,8 @@ val STAND = 110.dp
 )
 
 /** Ein Hinweis, der eine Handlung braucht. Erkennbar am Text, nicht nur an der Farbe. */
-@Composable fun Hinweis(text: String, knopf: String, tippen: () -> Unit, weiterer: Pair<String, () -> Unit>? = null) {
-    Surface(Modifier.fillMaxWidth().padding(FLAECHENRAND, 0.dp, FLAECHENRAND, 12.dp).clip(RoundedCornerShape(14.dp)).clickable(onClick = tippen), RoundedCornerShape(14.dp), MaterialTheme.colorScheme.errorContainer, MaterialTheme.colorScheme.onErrorContainer) {
+@Composable fun Hinweis(text: String, knopf: String, tippen: () -> Unit, weiterer: Pair<String, () -> Unit>? = null, oben: Dp = 0.dp) {
+    Surface(Modifier.fillMaxWidth().padding(FLAECHENRAND, oben, FLAECHENRAND, 12.dp).clip(RoundedCornerShape(14.dp)).clickable(onClick = tippen), RoundedCornerShape(14.dp), MaterialTheme.colorScheme.errorContainer, MaterialTheme.colorScheme.onErrorContainer) {
         Column(Modifier.padding(16.dp, 14.dp)) {
             Text(text, style = MaterialTheme.typography.bodyMedium)
             androidx.compose.foundation.layout.FlowRow(Modifier.padding(top = 10.dp), Arrangement.spacedBy(8.dp)) {

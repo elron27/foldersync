@@ -3,8 +3,10 @@ package de.fotoabgleich.smb
 import de.fotoabgleich.kern.Abgleich
 import de.fotoabgleich.kern.Bericht
 import de.fotoabgleich.kern.Ergebnis
+import de.fotoabgleich.kern.OrdnerAblage
 import de.fotoabgleich.kern.OrdnerQuelle
 import de.fotoabgleich.kern.Paar
+import de.fotoabgleich.kern.Richtung
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable
 import java.io.File
@@ -18,7 +20,7 @@ import kotlin.test.assertEquals
 class TempoTest : AbgleichVertragBasis() {
     private fun lauf(was: String, voll: Boolean, paar: Paar = Paar("k")): Bericht {
         val t = System.nanoTime()
-        val r = Abgleich(paar, OrdnerQuelle(handy), SmbArt(Server.zugang(port = System.getenv("SMB_WLAN_PORT").toInt()), name), gedaechtnis, takt.copy(grossAb = 64L shl 20, fortsetzBlock = 16L shl 20)).laufe(voll)
+        val r = Abgleich(paar, OrdnerQuelle(handy), SmbArt(Server.zugang(port = System.getenv("SMB_WLAN_PORT").toInt()), name), gedaechtnis, takt.copy(grossAb = 64L shl 20, fortsetzBlock = 16L shl 20), handyablage = if (paar.richtung.runter) OrdnerAblage(handy) else null).laufe(voll)
         val s = (System.nanoTime() - t) / 1e9
         assertEquals(Ergebnis.ERFOLGREICH, r.ergebnis, r.text)
         println("TEMPO %-34s %6.1f s  %5.1f MB/s".format(was, s, r.bytes / 1e6 / s))
@@ -27,6 +29,12 @@ class TempoTest : AbgleichVertragBasis() {
 
     /** Wie SR-25fdaf/AK-s4pm: 100 Fotos zu 4 MB mit Prüfung der Kopie. */
     @Test fun fotos() = repeat(3) { runde -> repeat(100) { foto("$runde/$it.jpg", 4_000_000) }; lauf("100 Fotos zu 4 MB mit Pruefung", true) }
+
+    /** Der Weg vom NAS zum Handy, mit denselben Mengen. */
+    @Test fun holen() = repeat(3) { runde ->
+        repeat(100) { i -> File(nas, "$runde/$i.jpg").apply { parentFile.mkdirs(); writeBytes(java.util.Random(runde * 100L + i).let { z -> ByteArray(4_000_000).also(z::nextBytes) }); setLastModified(1_700_000_000_000) } }
+        lauf("100 Fotos zu 4 MB holen", false, Paar("k", richtung = Richtung.ZUM_HANDY))
+    }
 
     @Test fun messen() {
         repeat(20) { foto("$it.jpg", 6_000_000) }

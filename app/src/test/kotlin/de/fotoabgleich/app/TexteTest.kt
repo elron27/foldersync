@@ -17,4 +17,5 @@ class TexteTest {
     }
     @Test fun `die Einheit steht nur bei Bedarf zweimal da`() { assertEquals("1,9 von 5,2 GB", geschafft(1_900_000_000, 5_200_000_000)); assertEquals("410 MB von 5,2 GB", geschafft(410_000_000, 5_200_000_000)) }
     @Test fun `Zahlen sind deutsch gegliedert`() { assertEquals("1 Datei", dateien(1)); assertEquals("20.000 Dateien", dateien(20_000)) }
+    @Test fun `lange Namen brechen nach dem Trennzeichen um`() { for ((n, soll) in listOf("Foto-Wanderungen_Sommer" to "Foto-|Wanderungen_|Sommer", "Öl-Übung" to "Öl-|Übung", "Wandern" to "Wandern", "Mai - Juni" to "Mai - Juni")) assertEquals(soll, de.fotoabgleich.app.ui.umbrechbar(n).replace('\u200B', '|')) }
 }

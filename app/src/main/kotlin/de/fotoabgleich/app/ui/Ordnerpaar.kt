@@ -112,7 +112,7 @@ class Starter(private val app: FotoApp) {
         )
         GrosseStrecke(
             feld, when { laeuft -> Streckenlage.UNTERWEGS; gestoert != null -> Streckenlage.GESTOERT; aktuell -> Streckenlage.AKTUELL; else -> Streckenlage.WARTET },
-            if (f != null && f.bytesGesamt > 0) f.bytes.toFloat() / f.bytesGesamt else 0f, p.richtung, !p.richtung.hoch || f != null && f.ordner.isNotEmpty() && f.ordner.all { it.offen == 0 }, handyText(p.handyOrdner), nasText(konto, p.nasOrdner),
+            if (f != null && f.bytesGesamt > 0) f.bytes.toFloat() / f.bytesGesamt else 0f, p.richtung, !p.richtung.hoch || f != null && f.ordner.isNotEmpty() && f.ordner.all { it.offen == 0 }, umbrechbar(handyText(p.handyOrdner)), umbrechbar(nasText(konto, p.nasOrdner)),
         )
         Spacer(Modifier.height(18.dp))
         val farbe = Feldfarbe(feld.schrift, feld.grund)
