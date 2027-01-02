@@ -19,7 +19,7 @@ Zentrale Aufgabenliste. Die Einzelheiten stehen in den Anforderungen (ReqSeq). E
 Verbindung und Einstellungen: siehe [Messwerte und Empfehlung](messwerte.md) und Entscheidung D-6d32d1 (Draft).
 
 - [x] Vier Entwürfe für die Oberfläche zeichnen, je vier Ansichten, hell und dunkel
-- [x] Besitzer wählt einen Entwurf: Mischung aus A und C (2.1.2027), [Projekt-Thread](https://claude.ai/code/project/chan_01LpmUNpbWdGgLmgyg6v21Ww?thread=cmsg_01LpmUNpbWdGgLmgyg6v21Ww4Gc57iJW5cxEWeaiAhVn4n), [Entwürfe](https://claude.ai/artifact/AcdY5YQsxQNvpFiehcuAHA)
+- [x] Besitzer hat die Mischung aus A (Klartext) und C (Strecke) gewählt: [Projekt-Thread](https://claude.ai/code/project/chan_01LpmUNpbWdGgLmgyg6v21Ww?thread=cmsg_01LpmUNpbWdGgLmgyg6v21Ww4Gc57iJW5cxEWeaiAhVn4n), [Entwürfe](https://claude.ai/artifact/AcdY5YQsxQNvpFiehcuAHA)
 - [x] Anforderungen aus dem Paket PKG-d62762 umsetzen und ohne Handy testen ([README](../README.md)). Neue Umgebungsvariablen: `APP_KEYSTORE`, `APP_KEYSTORE_PASSWORT`, `SMB_WLAN_PORT`, `BILDER_ORDNER`
 - [x] Den gewählten Entwurf einbauen: Farbfeld mit Zustand, eine Strecke je Ordner, Verlauf mit den angekommenen Fotos, Ordnerpaar als Satz
 - [ ] Besitzer gibt die Bildschirmfotos der neuen Oberfläche frei ([Thread](https://claude.ai/code/project/chan_01LpmUNpbWdGgLmgyg6v21Ww?thread=cmsg_01LpmUNpbWdGgLmgyg6v21WwScCnYdwB8yfckqWrYm2swn))
