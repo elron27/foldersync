@@ -109,7 +109,7 @@ class ZufallTest {
         // War ein Name belegt und die andere Datei dazu wurde in diesem Lauf gelöscht oder ist umgezogen, ist er erst jetzt frei. Die wartende Datei kommt dann einen Lauf später.
         if (r.geloescht + r.verschoben > 0 && r.meldungen.any { it.art == Meldungsart.BELEGT }) { lauf() }
         val vorher = bild(handy) + bild(nas); val zweiter = lauf()
-        assertEquals(0, zweiter.dateien + zweiter.geloescht, "$wo: kommt nicht zur Ruhe ${zweiter.meldungen}"); assertEquals(vorher, bild(handy) + bild(nas), wo)
+        assertEquals(0, zweiter.dateien + zweiter.geloescht, "$wo: kommt nicht zur Ruhe ${zweiter.meldungen}, zuvor ${r.meldungen}"); assertEquals(vorher, bild(handy) + bild(nas), wo)
         assertEquals(0, File(handy, Namen.TEILE).list().orEmpty().size, wo)
         // Eine angefangene große Ersetzung darf liegen bleiben, bis der Nutzer sie bestätigt.
         if (r.ergebnis == Ergebnis.ERSETZEN_OFFEN) return

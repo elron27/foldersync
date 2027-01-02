@@ -255,6 +255,8 @@ class Planer(
             when {
                 n == null -> vergessen += s.pfad
                 Namen.schluessel(s.nasPfad) in gebraucht -> staende += s.copy(handyWeg = true, erneut = false)
+                // Fehlte sie auf dem NAS schon einmal, liegt dort inzwischen ein anderes Foto. Das kommt aufs Handy wie jedes neue.
+                s.fehltAmNas && richtung.runter && Namen.schluessel(s.pfad) !in handyNamen && anders(n, s.nasGroesse, s.nasZeit) != false -> schritte += Schritt.Holen(n, s.pfad)
                 // Hat sich nur die Zeit geändert, hat jemand die Datei angefasst. Im Zweifel bleibt sie.
                 anders(n, s.nasGroesse, s.nasZeit) != false -> behalte(s.copy(handyWeg = true, erneut = false), "Auf dem Handy gelöscht. Auf dem NAS wurde die Datei geändert und bleibt deshalb")
                 else -> schritte += Schritt.Loeschen(s, nas = n)

@@ -469,7 +469,7 @@ class Abgleich(
     /** Verschiebt in den Papierkorb, was auf der anderen Seite gelöscht wurde. Gibt zurück, wie viele Löschungen auf eine Bestätigung warten. */
     private fun loescheAlle(bestand: Int, handy: Handyseite, nas: Map<String, Eintrag>): Int {
         val staende = gedaechtnis.staende()
-        val alle = nurGesicherte(loeschungen.distinctBy { s -> if (s.nas != null) "n" + Namen.schluessel(s.nas.pfad) else "h" + s.stand.pfad }, handy, staende)
+        val alle = nurGesicherte(ohneVerschobene(loeschungen.distinctBy { s -> if (s.nas != null) "n" + Namen.schluessel(s.nas.pfad) else "h" + s.stand.pfad }, nas, staende), handy, staende)
         // Liegt derselbe Inhalt an anderer Stelle, hat der Nutzer die Datei verschoben. Das ist keine Löschung, vor der er zu schützen wäre.
         val weg = loeschungen.mapTo(HashSet()) { it.stand.pfad }
         val abgeglichen = staende.filter { it.pfad !in weg && !it.handyWeg && !it.fehltAmNas && !it.ausstehend && it.sha.isNotEmpty() }
@@ -494,6 +494,27 @@ class Abgleich(
         }
         for ((amNas, ordner) in leer.sortedByDescending { it.second.length }) leise { mitZiel { z -> entferneLeere(if (amNas) z else handyablage!!, ordner) } }
         return if (darf) 0 else echt.size
+    }
+
+    /**
+     * Lässt weg, was auf dem NAS nur verschoben wurde, am neuen Platz aber nicht aufs Handy kam, etwa weil dort eine andere Datei liegt.
+     * Es bleibt auf dem Handy, wo es ist, und zieht um, sobald der Platz frei ist.
+     */
+    private fun ohneVerschobene(alle: List<Schritt.Loeschen>, nas: Map<String, Eintrag>, staende: List<Stand>): List<Schritt.Loeschen> {
+        if (alle.none { it.handy != null }) return alle
+        val bekannt = staende.filter { !it.ausstehend }.mapTo(HashSet()) { Namen.schluessel(it.nasPfad) }
+        val neu = nas.filter { (name, n) -> name !in bekannt && n.groesse > 0 && paar.filter.erlaubt(n.pfad) && !Namen.nasPfadAuslassen(n.pfad) }.values.groupBy { it.groesse }
+        val (fragen, sicher) = alle.partition { it.handy != null && it.stand.nasGroesse in neu }
+        val geloescht = ConcurrentLinkedQueue<Schritt.Loeschen>()
+        val summen = ConcurrentHashMap<String, String>()
+        verteile(fragen, takt.verbindungen, { it.stand.pfad }) { z, s ->
+            val dort = neu.getValue(s.stand.nasGroesse).find { n -> summen.getOrPut(n.pfad) { pruefsumme(z, n.pfad) } == s.stand.sha }
+            if (dort == null) geloescht += s else {
+                gedaechtnis.merke(listOf(s.stand.copy(fehltAmNas = true)))
+                meldungen += Meldung(s.stand.pfad, Meldungsart.BEHALTEN, "Auf dem NAS liegt das Foto jetzt an einem Platz, an den es auf dem Handy noch nicht umziehen konnte: ${dort.pfad}")
+            }
+        }
+        return sicher + geloescht
     }
 
     /**

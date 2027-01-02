@@ -60,9 +60,11 @@ abstract class UmzugVertrag : VertragBasis() {
     fun nurZumNas() { val d = foto("o/a.jpg"); lauf(Richtung.ZUM_NAS).erfolgreich(); val vorher = bild(handy); verschiebe("o/a.jpg", "p/a.jpg"); val r = lauf(Richtung.ZUM_NAS).erfolgreich(); assertEquals(0, r.verschoben + r.dateien); assertEquals(vorher, bild(handy)); assertContentEquals(d, lies("p/a.jpg")) }
     @Test @DisplayName("[SR-36c78f/AK-zb9v] liegt am neuen Platz auf dem Handy eine andere Datei, bleiben beide")
     fun belegt() {
-        for (richtung in zumHandy) {
-            val d = inhalt(5_000); amNas("o/a.jpg", d); lauf(richtung).erfolgreich(); verschiebe("o/a.jpg", "p/a.jpg"); val andere = foto("p/a.jpg", inhalt(4_000))
-            assertEquals(0, lauf(richtung).verschoben); assertContentEquals(d, aufHandy("o/a.jpg")); assertContentEquals(andere, aufHandy("p/a.jpg")); assertContentEquals(d, lies("p/a.jpg")); neuAnfangen()
+        for (richtung in zumHandy) for (loeschen in listOf(false, true)) {
+            val d = inhalt(5_000); amNas("o/a.jpg", d); for (i in 1..3) amNas("$i.jpg", inhalt(60 + i)); lauf(richtung, loeschen).erfolgreich(); verschiebe("o/a.jpg", "p/a.jpg"); val andere = foto("p/a.jpg", inhalt(4_000))
+            repeat(2) { assertEquals(0, lauf(richtung, loeschen).let { it.verschoben + it.geloescht + it.dateien }) }; assertContentEquals(d, aufHandy("o/a.jpg")); assertContentEquals(andere, aufHandy("p/a.jpg")); assertContentEquals(d, lies("p/a.jpg")); assertEquals(0, handyKorb().size)
+            // Ist der Platz frei, zieht das Foto um.
+            assertTrue(File(handy, "p/a.jpg").delete()); assertEquals(1, lauf(richtung, loeschen).erfolgreich().verschoben); assertContentEquals(d, aufHandy("p/a.jpg")); assertFalse(File(handy, "o/a.jpg").exists()); ruhe(richtung, loeschen); neuAnfangen()
         }
     }
     @Test @DisplayName("[SR-36c78f/AK-bddc] nach einem Abbruch an jeder Stelle liegt das Foto am neuen Platz")
@@ -115,6 +117,16 @@ abstract class UmzugVertrag : VertragBasis() {
             val r = lauf(loeschen = loeschen, ablage = object : Handyablage by echt { override fun verschiebe(datei: Eintrag, ziel: String): Boolean = throw Fehler(Fehlerart.DATEI) }).erfolgreich()
             assertEquals(listOf(0, 1, if (loeschen) 1 else 0), listOf(r.verschoben, r.geholt, r.geloescht)); assertContentEquals(d, aufHandy("p/a.jpg")); ruhe(loeschen = loeschen); neuAnfangen()
         }
+    }
+    @Test fun `kommt es weder durch Umziehen noch durch Holen an, bleibt es mit eingeschaltetem Loeschen am alten Platz`() {
+        val d = inhalt(500); amNas("o/a.jpg", d); for (i in 1..3) amNas("$i.jpg", inhalt(60 + i)); lauf(loeschen = true).erfolgreich(); verschiebe("o/a.jpg", "p/a.jpg"); val echt = OrdnerAblage(handy)
+        val r = lauf(loeschen = true, ablage = object : Handyablage by echt { override fun ordner(pfad: String): String = if (pfad == "p") throw Fehler(Fehlerart.DATEI) else echt.ordner(pfad) })
+        assertEquals(listOf(0, 0, 0), listOf(r.verschoben, r.geholt, r.geloescht)); assertContentEquals(d, aufHandy("o/a.jpg")); assertEquals(0, handyKorb().size)
+        assertEquals(1, lauf(loeschen = true).erfolgreich().verschoben); ruhe(loeschen = true)
+    }
+    @Test fun `ein neues Foto am alten Platz auf dem NAS kommt aufs Handy, auch wenn das bisherige dort gerade geloescht wurde`() {
+        amNas("o/a.jpg", inhalt(500)); for (i in 1..3) amNas("$i.jpg", inhalt(60 + i)); lauf(loeschen = true).erfolgreich(); verschiebe("o/a.jpg", "p/a.jpg"); foto("p/a.jpg", inhalt(4_000)); lauf(loeschen = true)
+        val neu = inhalt(700); amNas("o/a.jpg", neu); assertTrue(File(handy, "o/a.jpg").delete()); assertEquals(1, lauf(loeschen = true).geholt); assertContentEquals(neu, aufHandy("o/a.jpg")); assertEquals(0, lauf(loeschen = true).let { it.dateien + it.geloescht + it.verschoben })
     }
     @Test fun `verschoben wird nur genau die erwartete Datei, nie auf einen belegten Namen und nie im Ordner der App`() {
         foto("a.jpg"); foto("b.jpg"); val o = OrdnerAblage(handy); val e = Eintrag("a.jpg", 50_000, 1_700_000_000_000)
