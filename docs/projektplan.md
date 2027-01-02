@@ -46,5 +46,5 @@ Verbindung und Einstellungen: siehe [Messwerte und Empfehlung](messwerte.md) und
 ## 3 Löschungen auf Wunsch
 - [x] Besitzer hat das Verhalten bestätigt (2.1.2027): Schalter je Ordnerpaar, ab Werk aus, Gelöschtes 30 Tage im Papierkorb, danach endgültig weg ([Thread](https://claude.ai/code/project/chan_01LpmUNpbWdGgLmgyg6v21Ww?thread=cmsg_01LpmUNpbWdGgLmgyg6v21WwFo2EPTxUPjCA47DgaB8Rk9))
 - [x] Anforderungen aus dem Paket PKG-249315 umsetzen und ohne Handy testen (Entscheidung D-86880c)
-- [ ] Besitzer gibt die Bildschirmfotos frei und bestätigt, dass SR-598716, SR-eecc89 und SR-093c09 trotz der geänderten Entscheidung D-95218c unverändert gelten ([Thread](https://claude.ai/code/project/chan_01LpmUNpbWdGgLmgyg6v21Ww?thread=cmsg_01LpmUNpbWdGgLmgyg6v21WwFo2EPTxUPjCA47DgaB8Rk9))
+- [x] Besitzer hat die Bildschirmfotos freigegeben (2.1.2027) und bestätigt, dass SR-598716, SR-eecc89 und SR-093c09 trotz der geänderten Entscheidung D-95218c unverändert gelten ([Thread](https://claude.ai/code/project/chan_01LpmUNpbWdGgLmgyg6v21Ww?thread=cmsg_01LpmUNpbWdGgLmgyg6v21WwFo2EPTxUPjCA47DgaB8Rk9))
 - [ ] Am Handy und am echten NAS prüfen, zuerst mit einem Testordner: Löschen in beide Richtungen, Papierkorb, leere Ordner. Auf einer Synology könnten versteckte Ordner (`@eaDir`) einen leeren Ordner festhalten
