@@ -2,6 +2,8 @@
 
 Faustregel: Gibt es im Repo schon ein Vorbild, das der Thread nachahmen kann, reicht das mittlere Modell. Muss das Vorbild erst entstehen, das starke.
 
+Stufen: klein = Haiku, mittel = Sonnet (Standard), stark = Opus, stärkstes = jedes Modell über Opus (nur mit Freigabe des Besitzers).
+
 | Aufgabentyp | Modell | Aufwand | Hochstufen, wenn ... |
 |---|---|---|---|
 | Plan abhaken, Listen, Links, Tippfehler | klein | low | mehr als eine Datei inhaltlich oder Tests rot |
@@ -26,4 +28,4 @@ Anwendung:
 5. Prüfregeln gelten für alle Modelle gleich. Bei kleinen und mittleren Modellen wird das Fertig-Kriterium besonders genau genannt.
 6. Jeder PR-Text nennt "Modell: ...". Nach etwa vier Wochen wertet ein Thread aus, ob Nachbesserungen bei einem Modell häufiger sind, und passt die Tabelle an.
 7. Standardmodell in den Projekteinstellungen: das mittlere (wenn etwa die Hälfte der Aufgaben Routine ist, spart das grob ein Fünftel bis ein Viertel; Schätzung).
-8. Recherche immer mit dem stärksten verfügbaren Forschungsmodell, Subagenten ebenso (Regel des Besitzers).
+8. Recherche mit dem starken Modell (Opus), Aufwand medium, Subagenten ebenso. Ein stärkeres Modell nur mit Freigabe (Regel des Besitzers).
