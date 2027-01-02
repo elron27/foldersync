@@ -161,10 +161,13 @@ class Laeufer(private val app: FotoApp) {
     fun aendere(p: Ordnerpaar): Long {
         val alt = app.ablage.paar(p.id)
         val id = app.ablage.speichere(p, uhr())
+        // Ein Abgleich, der inzwischen begonnen hat, arbeitet noch nach den alten Regeln.
+        if (alt != null && (alt.richtung != p.richtung || alt.konfliktregel != p.konfliktregel)) brichAb(id)
         // Holt das Ordnerpaar nichts mehr, räumt auch kein Abgleich mehr Reste eines Abbruchs weg.
-        if (alt != null && alt.richtung.runter && !p.richtung.runter && synchronized(belegt) { id !in belegt }) {
+        // Ein laufender Abgleich eines anderen Ordnerpaars könnte im selben Ordner arbeiten, dann bleiben sie liegen.
+        if (alt != null && alt.richtung.runter && !p.richtung.runter && strang.tryAcquire()) try {
             ablageFuer(File(p.handyOrdner)).run { dateinamen(Namen.TEILE).filter(Namen::istTeil).forEach(::entferneTeil) }
-        }
+        } finally { strang.release() }
         return id
     }
 

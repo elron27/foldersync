@@ -64,6 +64,32 @@ abstract class RichtungenVertrag : VertragBasis() {
         amNas("IMG_1.jpg", inhalt(900)); lauf().erfolgreich(); File(handy, "IMG_1.jpg").delete(); File(nas, "IMG_1.jpg").delete(); repeat(2) { lauf().erfolgreich() }
         val d = inhalt(800); amNas("IMG_1.jpg", d); lauf().erfolgreich(); assertContentEquals(d, aufHandy("IMG_1.jpg")); ruhe()
     }
+    @Test fun `ein fremdes Foto mit fast gleichem Namen ersetzt das abgeglichene nicht`() {
+        val formen = listOf(java.text.Normalizer.Form.NFC, java.text.Normalizer.Form.NFD)
+        for ((i, form) in formen.withIndex()) for (richtung in listOf(Richtung.BEIDE, Richtung.ZUM_HANDY)) {
+            fun name(f: java.text.Normalizer.Form) = java.text.Normalizer.normalize("Grüße $i $richtung.jpg", f)
+            val d = inhalt(900); amNas(name(form), d); lauf(richtung); val fremd = inhalt(800); amNas(name(formen[1 - i]), fremd)
+            repeat(2) { val r = lauf(richtung); assertEquals(0, r.dateien); assertTrue(r.meldungen.any { it.pfad == name(formen[1 - i]) && it.art == Meldungsart.UEBERSPRUNGEN }) }
+            assertContentEquals(d, aufHandy(name(form))); assertContentEquals(d, lies(name(form))); assertContentEquals(fremd, lies(name(formen[1 - i])))
+        }
+        assertEquals(emptyList(), handyFassungen())
+    }
+    @Test fun `auf dem Handy unbemerkt geaendert und auf dem NAS geaendert wird beim naechsten Mal zum Konflikt`() {
+        amNas("a.jpg", inhalt(900)); lauf().erfolgreich(); val zeit = File(handy, "a.jpg").lastModified()
+        val h = foto("a.jpg", inhalt(900), zeit); val n = inhalt(700); amNas("a.jpg", n, 1_600_000_900_000)
+        assertEquals(Meldungsart.BELEGT, lauf().meldungen.single().art); assertContentEquals(h, aufHandy("a.jpg"))
+        lauf().erfolgreich(); assertContentEquals(h, aufHandy("a.jpg")); assertContentEquals(n, aufHandy("a (NAS).jpg")); assertContentEquals(n, lies("a.jpg")); assertContentEquals(h, lies("a (Handy).jpg")); ruhe()
+    }
+    @Test fun `die Vorschau kuendigt vom NAS zum Handy nichts fuer das NAS an`() {
+        amNas("a.jpg", inhalt(900)); lauf(Richtung.ZUM_HANDY).erfolgreich(); File(handy, "a.jpg").setLastModified(1_650_000_000_000); amNas("a.jpg", lies("a.jpg"), 1_660_000_000_000)
+        val v = Abgleich(Paar(kennung, emptyList(), richtung = Richtung.ZUM_HANDY), OrdnerQuelle(handy), art(), gedaechtnis, klein, handyablage = OrdnerAblage(handy)).vorschau()
+        assertEquals(emptyList(), v.uebertragen)
+    }
+    @Test fun `ein Ordner namens alt kommt dem Aufbewahren nicht in die Quere`() {
+        for (i in 0 until 12) { amNas("$i.jpg", inhalt(400_000)) }; lauf().erfolgreich()
+        val neu = (0 until 12).associate { i -> "$i.jpg" to inhalt(400_001) } + (0 until 12).associate { i -> "alt/$i.jpg" to inhalt(400_002) }
+        neu.forEach { (p, d) -> amNas(p, d, 1_600_000_900_000) }; gedaechtnis.freigegebeneErsetzungen = 12; lauf().erfolgreich(); neu.forEach { (p, d) -> assertContentEquals(d, aufHandy(p)) }
+    }
     @Test @DisplayName("[SR-eecc89/AK-qwvz] verfälschtes Byte auf dem Handy")
     fun verfaelscht() {
         val alt = inhalt(4_000); amNas("da.jpg", alt); lauf().erfolgreich(); amNas("da.jpg", inhalt(5_000)); amNas("a.jpg", inhalt(50_000))

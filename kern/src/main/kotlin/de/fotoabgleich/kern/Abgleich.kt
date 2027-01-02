@@ -55,7 +55,7 @@ class Abgleich(
         melde(Fortschritt(Phase.PRUEFEN))
         val (handy, nas) = listeBeide()
         val plan = planer(handy, nas, mitVerschwundenen(handy, gedaechtnis.staende().associateBy { it.pfad })).plane(handy.erlaubt)
-        fun zumHandy(s: Schritt) = s is Schritt.Uebertragung && s.zumHandy || s is Schritt.Nachrechnen && !s.amHandy
+        fun zumHandy(s: Schritt) = s is Schritt.Uebertragung && s.zumHandy || s is Schritt.Nachrechnen && (!s.amHandy || !richtung.hoch)
         val (holen, hoch) = plan.schritte.filter { it is Schritt.Uebertragung || it is Schritt.Nachrechnen }.partition(::zumHandy)
         Vorschau(
             uebertragen = hoch.map { it.datei },
@@ -169,8 +169,11 @@ class Abgleich(
         }
         val liste = try { quelle.liste(stopp) } catch (x: Throwable) { ende.set(true); throw x } finally { faden.join() }
         nasFehler?.let { throw it }
-        val nachName = nas!!.associateBy { Namen.schluessel(it.pfad) }
-        if (richtung.runter && nachName.size < nas.size) nas.filter { nachName.getValue(Namen.schluessel(it.pfad)) !== it && paar.filter.erlaubt(it.pfad) && !Namen.nasPfadAuslassen(it.pfad) }.forEach {
+        // Unterscheiden sich zwei Namen nur in der Schreibweise, zählt die Datei, die schon abgeglichen wurde, und nie eine fremde an ihrer Stelle.
+        val bekannt = gedaechtnis.staende().mapTo(HashSet()) { it.nasPfad }
+        val nachName = HashMap<String, Eintrag>()
+        for (n in nas!!) nachName.compute(Namen.schluessel(n.pfad)) { _, da -> if (da != null && (da.pfad in bekannt || n.pfad !in bekannt)) da else n }
+        if (richtung.runter && nachName.size < nas!!.size) nas!!.filter { nachName.getValue(Namen.schluessel(it.pfad)) !== it && paar.filter.erlaubt(it.pfad) && !Namen.nasPfadAuslassen(it.pfad) }.forEach {
             meldungen += Meldung(it.pfad, Meldungsart.UEBERSPRUNGEN, "Auf dem NAS unterscheidet sich der Name einer anderen Datei nur in der Schreibweise. Aufs Handy passt nur eine davon")
         }
         return handyseite(liste) to nachName
@@ -387,7 +390,7 @@ class Abgleich(
                             gedaechtnis.merke(listOf(Stand(h.pfad, h.groesse, h.zeit, s.nas.pfad, s.nas.groesse, s.nas.zeit, alt)))
                             uebernommen.incrementAndGet(); gedaechtnis.vergissTeil(h.pfad); return true
                         }
-                        else -> { meldungen += Meldung(h.pfad, Meldungsart.BELEGT, BEIDE_GEAENDERT_NAS_BLEIBT); gedaechtnis.vergissTeil(h.pfad); return false }
+                        else -> { meldungen += Meldung(h.pfad, Meldungsart.BELEGT, BEIDE_GEAENDERT_NAS_BLEIBT); if (richtung.runter) gedaechtnis.merke(listOf(s.stand.copy(nasZeit = 0))); gedaechtnis.vergissTeil(h.pfad); return false }
                     }
                     if (!ersetzenFreigegeben) gedaechtnis.merkeErsetzung(uhr())
                     s.nas.pfad.also { teil.fertig(it, true) }
@@ -484,7 +487,7 @@ class Abgleich(
     private fun bewahreAufHandy(ort: Handyablage, s: Schritt.HolenErsetzen): Boolean {
         val h = s.handy
         if (!istRuhig(h)) { meldungen += geaendertWaehrenddessen(h); return false }
-        val kopie = ort.teildatei(Namen.teilName("alt/" + h.pfad), false, 1)
+        val kopie = ort.teildatei(Namen.teilName(ALT + h.pfad), false, 1)
         var fertig = false
         try {
             val md = sha256()
@@ -497,6 +500,8 @@ class Abgleich(
             val sha = md.digest().hex()
             if (!s.konflikt && sha != s.stand.sha) {
                 meldungen += Meldung(h.pfad, Meldungsart.BELEGT, "Die Datei wurde auf dem Handy und auf dem NAS geändert. Die Fassung auf dem Handy bleibt")
+                // Größe und Zeit haben das nicht gezeigt. Ohne bekannte Zeit rechnet der nächste Abgleich nach und wendet die Regel für Konflikte an.
+                gedaechtnis.merke(listOf(s.stand.copy(handyZeit = 0)))
                 return false
             }
             if (pruefsumme(kopie) != sha) throw Fehler(Fehlerart.DATEI, "die bisherige Fassung ließ sich auf dem Handy nicht aufbewahren")
@@ -563,7 +568,7 @@ class Abgleich(
      * Ist es nicht die Fassung, die die App dort abgelegt hat, entsteht keine Kopie.
      */
     private fun bewahreAuf(z: Ziel, s: Schritt.Ersetzen): String {
-        val kopie = z.teildatei(Namen.teilName("alt/" + s.handy.pfad), false, takt.vorausKlein)
+        val kopie = z.teildatei(Namen.teilName(ALT + s.handy.pfad), false, takt.vorausKlein)
         var fertig = false
         try {
             val md = sha256()
@@ -673,6 +678,8 @@ class Abgleich(
     }
 
     companion object {
+        /** Kein Dateipfad enthält dieses Zeichen. Ein Ordner des Nutzers kann deshalb nie zum selben Namen führen. */
+        private const val ALT = "alt\u0000"
         private const val TAG_MS = 24 * 3_600_000L
         private val NEU_VERBINDEN = setOf(Fehlerart.VERBINDUNG_WEG, Fehlerart.NICHT_ERREICHBAR)
         private val STEMPEL = DateTimeFormatter.ofPattern("yyyy-MM-dd_HH-mm-ss")

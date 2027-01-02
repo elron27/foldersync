@@ -100,6 +100,11 @@ class LaeuferTest : AppTest() {
         val a = paar("A"); foto("A", "h.jpg"); aufsNas("A/n.jpg"); app.laeufer.ablageFuer = { error("Zugriff auf das Handy") }; vonHand(a)
         assertEquals(Ergebnis.ERFOLGREICH, letzter(a)!!.ergebnis); assertEquals(listOf("h.jpg"), amHandy("A"))
     }
+    @Test fun `eine neue Richtung beendet einen Abgleich nach den alten Regeln`() {
+        val a = paar("A") { it.copy(richtung = Richtung.BEIDE) }; aufsNas("A/n.jpg")
+        beimVerbinden = { beimVerbinden = {}; app.laeufer.aendere(app.ablage.paar(a)!!.copy(richtung = Richtung.ZUM_NAS)) }; vonHand(a)
+        assertEquals(Ergebnis.ABGEBROCHEN, letzter(a)!!.ergebnis); assertEquals(emptyList(), amHandy("A"))
+    }
     @Test fun `wer nicht mehr vom NAS holt, behaelt keine Reste`() {
         val a = paar("A") { it.copy(richtung = Richtung.BEIDE) }; val ablage = de.fotoabgleich.kern.OrdnerAblage(handy("A")); ablage.ordnerAnlegen(de.fotoabgleich.kern.Namen.TEILE)
         val teil = java.io.File(handy("A"), "${de.fotoabgleich.kern.Namen.TEILE}/${de.fotoabgleich.kern.Namen.teilName("n.jpg")}").apply { writeText("halb") }; val fremd = java.io.File(teil.parentFile, "notiz.txt").apply { writeText("x") }
