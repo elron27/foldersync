@@ -1,0 +1,12 @@
+<?xml version='1.0' encoding='UTF-8'?>
+<testsuite name="de.fotoabgleich.kern.ZeitplanTest" tests="8" skipped="0" failures="0" errors="0" timestamp="2027-01-02T11:13:07.853Z" hostname="vm" time="0.062">
+  <properties />
+  <testcase name="jeder ausgebliebene Tag wird genannt, der laufende noch nicht()" classname="de.fotoabgleich.kern.ZeitplanTest" time="0.027" />
+  <testcase name="taeglich ist einmal je Termin faellig()" classname="de.fotoabgleich.kern.ZeitplanTest" time="0.003" />
+  <testcase name="Netzregel()" classname="de.fotoabgleich.kern.ZeitplanTest" time="0.005" />
+  <testcase name="Zeitumstellung verschiebt den taeglichen Termin nicht()" classname="de.fotoabgleich.kern.ZeitplanTest" time="0.002" />
+  <testcase name="Grenze fuer Ersetzungen()" classname="de.fotoabgleich.kern.ZeitplanTest" time="0.0" />
+  <testcase name="stuendlich ist nach jeder vollen Stunde faellig()" classname="de.fotoabgleich.kern.ZeitplanTest" time="0.0" />
+  <testcase name="vollstaendige Pruefung beim Laden, spaetestens nach drei Tagen auch ohne()" classname="de.fotoabgleich.kern.ZeitplanTest" time="0.003" />
+  <testcase name="Warnung nach sieben, nicht nach sechs Tagen()" classname="de.fotoabgleich.kern.ZeitplanTest" time="0.0" />
+  </testsuite>

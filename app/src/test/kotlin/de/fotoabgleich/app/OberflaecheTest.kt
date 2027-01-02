@@ -42,7 +42,9 @@ class OberflaecheTest : AppTest() {
     private fun warte(text: String, teil: Boolean = true) = ui.waitUntil("\"$text\" erscheint", 15_000) { ui.onAllNodesWithText(text, teil).fetchSemanticsNodes().isNotEmpty() }
     /** Wartet, bis sich der Text antippen lässt: Solange eine Ordnerliste lädt, ist der Knopf darunter gesperrt. */
     private fun tippe(text: String) { val m = hasText(text) and androidx.compose.ui.test.isEnabled(); ui.waitUntil("\"$text\" lässt sich antippen", 15_000) { ui.onAllNodes(m).fetchSemanticsNodes().isNotEmpty() }; ui.onAllNodes(m)[0].performClick(); ui.waitForIdle() }
-    private fun rolle(text: String) = ui.onNode(androidx.compose.ui.test.hasScrollToNodeAction()).performScrollToNode(hasText(text, true))
+    private fun rolle(text: String) { geladen(); ui.onNode(androidx.compose.ui.test.hasScrollToNodeAction()).performScrollToNode(hasText(text, true)) }
+    /** Eine Seite, die erst noch Daten liest, ist einen Augenblick lang leer. */
+    private fun geladen() = ui.waitUntil("Seite ist geladen", 15_000) { ui.onAllNodes(androidx.compose.ui.test.hasScrollToNodeAction()).fetchSemanticsNodes().isNotEmpty() }
     private fun zu(s: Seite) { ui.runOnUiThread { HauptActivity::class.java.getDeclaredField("weg").apply { isAccessible = true }.let { (it.get(ui.activity) as de.fotoabgleich.app.ui.Weg).neu(s) } }; ui.waitForIdle() }
     private fun gestartet(): Intent? = shadowOf(ui.activity).nextStartedActivity
     private fun akku(frei: Boolean) = shadowOf(app.getSystemService(PowerManager::class.java)).setIgnoringBatteryOptimizations(app.packageName, frei)
@@ -114,7 +116,7 @@ class OberflaecheTest : AppTest() {
     }
 
     private fun aufsNas(pfad: String, daten: ByteArray = pfad.toByteArray()) = java.io.File(nas, pfad).apply { parentFile!!.mkdirs(); writeBytes(daten); setLastModified(1_700_000_000_000) }
-    private fun waehle(text: String) { ui.waitUntil("Seite ist geladen", 15_000) { ui.onAllNodes(androidx.compose.ui.test.hasScrollToNodeAction()).fetchSemanticsNodes().isNotEmpty() }; rolle(text); tippe(text) }
+    private fun waehle(text: String) { rolle(text); tippe(text) }
     private fun richteEin(ordner: String) { tippe("Ordner wählen"); tippe("DCIM"); tippe(ordner); tippe("Diesen Ordner wählen"); tippe("NAS-Ordner wählen"); tippe(ordner); tippe("Diesen Ordner wählen") }
     @Test fun SR_598716_AK_ycqg_ein_neues_Ordnerpaar_geht_vom_Handy_zum_NAS() {
         konto(); handy("A"); java.io.File(nas, "A").mkdirs(); zu(Seite.PaarBearbeiten(null)); richteEin("A"); tippe("Vorschau ansehen"); warte("Abgleich starten")
