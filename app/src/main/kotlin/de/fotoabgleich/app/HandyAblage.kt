@@ -15,5 +15,6 @@ class HandyAblage(private val context: Context, wurzel: File) : OrdnerAblage(wur
     override fun angekommen(pfad: String) = MediaScannerConnection.scanFile(context, arrayOf(File(wurzel, pfad).path), null, null)
 
     // Ebenso muss die Galerie erfahren, dass ein Foto weg ist.
+    override fun verschiebe(datei: Eintrag, ziel: String) = super.verschiebe(datei, ziel).also { if (it) angekommen(datei.pfad) }
     override fun inPapierkorb(datei: Eintrag, ziel: String) = super.inPapierkorb(datei, ziel).also { if (it) angekommen(datei.pfad) }
 }

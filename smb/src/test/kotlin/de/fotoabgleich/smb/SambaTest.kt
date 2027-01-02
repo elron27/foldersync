@@ -11,6 +11,7 @@ import de.fotoabgleich.kern.OrdnerQuelle
 import de.fotoabgleich.kern.OrdnerZiel
 import de.fotoabgleich.kern.Paar
 import de.fotoabgleich.kern.LoeschenVertrag
+import de.fotoabgleich.kern.UmzugVertrag
 import de.fotoabgleich.kern.RichtungenVertrag
 import de.fotoabgleich.kern.Takt
 import de.fotoabgleich.kern.Verbindungsart
@@ -100,6 +101,13 @@ class SambaRichtungenTest : RichtungenVertrag() {
 /** Alle Zusagen für das Löschen gegen Samba mit SMB 3.1.1. */
 class SambaLoeschenTest : LoeschenVertrag() {
     private val name = "l ä" + System.nanoTime()
+    override val nas: File = File(Server.ordner, "daten/$name").apply { mkdirs(); deleteOnExit() }
+    override fun art() = SmbArt(Server.zugang(), name)
+}
+
+/** Auf dem NAS verschobene Dateien gegen Samba mit SMB 3.1.1. */
+class SambaUmzugTest : UmzugVertrag() {
+    private val name = "u ä" + System.nanoTime()
     override val nas: File = File(Server.ordner, "daten/$name").apply { mkdirs(); deleteOnExit() }
     override fun art() = SmbArt(Server.zugang(), name)
 }

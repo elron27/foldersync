@@ -162,6 +162,7 @@ class Stoerung(private val beiSchritt: Int, private val absturz: Boolean, privat
         val l = Leitung()
         object : Handyablage by a {
             override fun ordner(pfad: String) = l.durch { a.ordner(pfad) }
+            override fun verschiebe(datei: Eintrag, ziel: String) = l.durch { a.verschiebe(datei, ziel) }
             override fun ordnerAnlegen(pfad: String) = l.durch { a.ordnerAnlegen(pfad) }
             override fun entferneTeil(name: String) = l.durch { a.entferneTeil(name) }
             override fun inPapierkorb(datei: Eintrag, ziel: String) = l.durch { a.inPapierkorb(datei, ziel) }

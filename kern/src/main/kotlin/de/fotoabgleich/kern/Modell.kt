@@ -120,7 +120,9 @@ enum class Meldungsart(/** Verhindert das Ergebnis "erfolgreich". */ val offen: 
     /** Auf der anderen Seite gelöscht und deshalb hier in den Papierkorb verschoben. */
     NAS_PAPIERKORB(false), HANDY_PAPIERKORB(false),
     /** Auf einer Seite gelöscht, auf der anderen bewusst behalten. Der Grund sagt, warum. */
-    BEHALTEN(false);
+    BEHALTEN(false),
+    /** Auf dem NAS verschoben oder umbenannt und deshalb auch auf dem Handy. Der Grund nennt den bisherigen Platz. */
+    HANDY_VERSCHOBEN(false);
 
     val zumHandy get() = this == GEHOLT || this == HANDY_ERSETZT
 }
@@ -162,6 +164,8 @@ data class Bericht(
     val geloescht: Int = 0,
     /** Zahl der Löschungen, für die eine Bestätigung fehlt. */
     val loeschenOffen: Int = 0,
+    /** So viele Dateien sind auf dem Handy umgezogen, weil sie auf dem NAS verschoben wurden. */
+    val verschoben: Int = 0,
 ) {
     val hochgeladen get() = dateien - geholt
     /** Datenmenge geteilt durch die Dauer des Übertragens samt Prüfung der Kopie. null ohne Übertragung. */

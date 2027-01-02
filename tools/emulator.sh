@@ -41,7 +41,7 @@ teste() { # weitere Argumente für am instrument
 T=de.fotoabgleich.app.GeraetTest
 ok=0
 adb install "$APKS/app-v1.apk"; adb install "$APKS/test.apk"
-teste -e class "$T#t1_fehlendes_Netzrecht_wird_genannt" -e netzrecht nein && teste -e class "$T#t2_Verbindungstest_und_Keystore,$T#t3_Start_von_Hand_ueber_den_Auftragsdienst_samt_Aufnahmeort,$T#t4_Zeitplan_findet_neue_Fotos_ueber_den_Medienindex,$T#t5_SR_eecc89_AK_ngj2_Foto_und_Video_vom_NAS_stehen_sofort_in_der_Galerie" &&
+teste -e class "$T#t1_fehlendes_Netzrecht_wird_genannt" -e netzrecht nein && teste -e class "$T#t2_Verbindungstest_und_Keystore,$T#t3_Start_von_Hand_ueber_den_Auftragsdienst_samt_Aufnahmeort,$T#t4_Zeitplan_findet_neue_Fotos_ueber_den_Medienindex,$T#t5_SR_eecc89_AK_ngj2_Foto_und_Video_vom_NAS_stehen_sofort_in_der_Galerie,$T#t6_SR_36c78f_AK_t9gs_auf_dem_NAS_verschobenes_Foto_steht_auch_in_der_Galerie_am_neuen_Platz" &&
   adb install -r "$APKS/app-v2.apk" && teste -e class "$T#t9_SR_737244_AK_sr15_nach_dem_Update_ist_alles_noch_da" -e nachUpdate ja || ok=1
 # Steht auch im Log, damit es ohne Herunterladen lesbar ist.
 python3 "$(dirname "$0")/junit.py" "$ERGEBNIS/alles.txt" "$ERGEBNIS/TEST-emulator-$1.xml" && cat "$ERGEBNIS/TEST-emulator-$1.xml"
