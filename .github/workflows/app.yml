@@ -49,7 +49,7 @@ jobs:
           mkdir apks
           cp app/build/outputs/apk/release/app-release-unsigned.apk apks/app-v1.apk
           cp app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk apks/test.apk
-          ./gradlew :app:assembleRelease -PappVersion=3 --console=plain
+          ./gradlew :app:assembleRelease -PappVersion=999 --console=plain
           cp app/build/outputs/apk/release/app-release-unsigned.apk apks/app-v2.apk
       - name: Release prüfen
         run: tools/pruefe-release.sh apks/app-v1.apk

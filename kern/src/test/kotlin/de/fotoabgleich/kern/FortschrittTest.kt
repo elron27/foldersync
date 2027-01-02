@@ -26,7 +26,7 @@ class FortschrittTest {
     @Test fun `offene Dateien zaehlen je Ordner der obersten Ebene`() {
         fun e(p: String, g: Long = 1) = Eintrag(p, g, 1_000)
         val staende = listOf("Wandern/a.jpg", "Wandern/Alpen/b.jpg", "x.jpg").map { Stand(it, 1, 1_000, it, 1, 1_000, "") }
-        val liste = Auflistung(listOf(e("Wandern/a.jpg"), e("Wandern/Alpen/b.jpg", 2), e("Wandern/c.jpg"), e("x.jpg"), e("Events/d.jpg"), e("Events/d.tmp"), e(".pending-1-y.jpg")))
+        val liste = Auflistung(listOf(e("Wandern/a.jpg"), e("Wandern/Alpen/b.jpg", 2), e("Wandern/c.jpg"), e("x.jpg"), e("Events/d.jpg"), e("Events/d.tmp"), e(".pending-1-y.jpg"), e("Wandern/.nomedia")))
         assertEquals(
             setOf(Ordnerstand("Wandern", 3, 2), Ordnerstand("", 1, 0), Ordnerstand("Events", 1, 1)),
             ordnerstaende(liste, listOf(Filter(Filterart.ENDUNG, "tmp", true)), staende).toSet(),

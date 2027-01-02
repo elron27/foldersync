@@ -176,6 +176,9 @@ abstract class AbgleichVertrag : VertragBasis() {
     @Test @DisplayName("[SR-b9f3b5/AK-mvp9] Papierkorb wird nicht übertragen")
     fun papierkorb() { foto(".trashed-1700000000-a.jpg"); foto(".pending-1700000000-b.mp4"); foto("gut.jpg"); foto(".Gallery2/recycle/c.jpg"); abgleich().erfolgreich(); assertEquals(setOf("gut.jpg"), nasDateien()) }
 
+    @Test @DisplayName("Androids Kennzeichen .nomedia wird nicht übertragen, auch wenn sich sein Inhalt ändert")
+    fun nomedia() { foto(".nomedia"); foto("Wandern/.nomedia"); foto("Wandern/gut.jpg"); abgleich().erfolgreich(); foto("Wandern/.nomedia", inhalt(50)); assertEquals(0, abgleich().erfolgreich().dateien); assertEquals(setOf("Wandern/gut.jpg"), nasDateien()) }
+
     @Test @DisplayName("[SR-1ddbad/AK-ms1r] nach einem Abbruch fehlen keine Dateien und keine ist doppelt")
     fun abbruchEndstand() = abbruchNachDrei { soll, _ -> assertEquals(soll.keys.toSortedSet(), nasDateien()); soll.forEach { (p, d) -> assertContentEquals(d, lies(p)) } }
     @Test @DisplayName("[SR-1ddbad/AK-hf5j] schon übertragene Dateien werden nicht erneut übertragen")

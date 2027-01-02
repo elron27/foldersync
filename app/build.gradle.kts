@@ -7,9 +7,9 @@ android {
         applicationId = "de.fotoabgleich.app"
         minSdk = 34
         targetSdk = 37
-        // Mit -PappVersion=3 entsteht für den Update-Test eine scheinbar neuere App.
-        versionCode = (findProperty("appVersion") as String?)?.toInt() ?: 2
-        versionName = "1.1"
+        // Mit -PappVersion=999 entsteht für den Update-Test eine scheinbar neuere App.
+        versionCode = (findProperty("appVersion") as String?)?.toInt() ?: 4
+        versionName = "1.3"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
     // Der Schlüssel liegt außerhalb des Repos. Ohne ihn entsteht eine unsignierte APK.

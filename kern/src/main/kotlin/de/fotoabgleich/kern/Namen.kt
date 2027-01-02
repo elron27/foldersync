@@ -22,7 +22,8 @@ object Namen {
     /** Papierkorb und Vorschaubilder verschiedener Hersteller, dazu Androids Kennzeichen für Papierkorb und Unfertiges. */
     private val papierkorb = setOf(".thumbnails", ".trash", ".trashed", ".globaltrash", ".gallery2", ".recyclebin", ORDNER)
     fun handyOrdnerAuslassen(name: String) = name.lowercase(Locale.ROOT) in papierkorb || handyDateiAuslassen(name)
-    fun handyDateiAuslassen(name: String) = name.startsWith(".trashed-") || name.startsWith(".pending-")
+    /** ".nomedia" hält nur die Galerie fern. Android schreibt von sich aus hinein, sie käme sonst immer wieder als geändert an die Reihe. */
+    fun handyDateiAuslassen(name: String) = name.startsWith(".trashed-") || name.startsWith(".pending-") || name == ".nomedia"
     fun handyPfadAuslassen(pfad: String): Boolean {
         val teile = pfad.split('/')
         return handyDateiAuslassen(teile.last()) || teile.dropLast(1).any(::handyOrdnerAuslassen)

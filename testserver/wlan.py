@@ -1,9 +1,11 @@
 #!/usr/bin/env python3
-"""Zwischenstation, die ein WLAN nachahmt: wlan.py <Port> <Zielport> <Laufzeit hin und zurück in ms> <MB/s je Richtung>"""
+"""Zwischenstation, die ein WLAN nachahmt: wlan.py <Port> <Zielport> <Laufzeit hin und zurück in ms> <MB/s je Richtung> [halb]
+Mit "halb" teilen sich beide Richtungen die Bandbreite, wie bei einem echten WLAN."""
 import queue, socket, sys, threading, time
 
 port, ziel, rtt, tempo = int(sys.argv[1]), int(sys.argv[2]), float(sys.argv[3]) / 1000, float(sys.argv[4]) * 1e6
 takt = {"hin": [0.0, threading.Lock()], "her": [0.0, threading.Lock()]}  # Bandbreite gilt für alle Verbindungen zusammen
+if "halb" in sys.argv[5:]: takt["her"] = takt["hin"]
 
 def leite(von, nach, richtung):
     q = queue.Queue(maxsize=256)
@@ -18,9 +20,9 @@ def leite(von, nach, richtung):
     threading.Thread(target=sende, daemon=True).start()
     try:
         while daten := von.recv(65536):
-            stand, schloss = takt[richtung]
-            with schloss:
-                takt[richtung][0] = frei = max(takt[richtung][0], time.monotonic()) + len(daten) / tempo
+            stand = takt[richtung]
+            with stand[1]:
+                stand[0] = frei = max(stand[0], time.monotonic()) + len(daten) / tempo
             q.put((frei + rtt / 2, daten))
     except OSError: pass
     q.put(None)
