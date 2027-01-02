@@ -43,6 +43,22 @@ object Namen {
         when (s.lastOrNull()) { '.' -> s.dropLast(1) + "．"; ' ' -> s.dropLast(1) + "␠"; else -> s }
     }
 
+    /** Was vom NAS nicht aufs Handy kommt: Verborgenes, Beiwerk von Computern und halbfertige Dateien anderer Programme. */
+    fun nasPfadAuslassen(pfad: String): Boolean {
+        val name = pfad.substringAfterLast('/').lowercase(Locale.ROOT)
+        return handyPfadAuslassen(pfad) || pfad.split('/').any { it.startsWith(".") || nasOrdnerAuslassen(it) } ||
+            name in beiwerk || name.startsWith("~$") || name.substringAfterLast('.', "") in halbfertig
+    }
+    private val beiwerk = setOf("thumbs.db", "desktop.ini")
+    private val halbfertig = setOf("part", "partial", "tmp", "crdownload")
+
+    /** "o/a.jpg" wird mit "NAS" zu "o/a (NAS).jpg". */
+    fun mitZusatz(pfad: String, zusatz: String): String {
+        val ordner = ordnerVon(pfad); val name = pfad.substringAfterLast('/')
+        val punkt = name.lastIndexOf('.').takeIf { it > 0 } ?: name.length
+        return (if (ordner.isEmpty()) "" else "$ordner/") + name.take(punkt) + " ($zusatz)" + name.drop(punkt)
+    }
+
     private val videos = setOf("mp4", "mov", "mkv", "3gp", "webm", "avi", "m4v", "mts", "m2ts", "ts")
     fun istVideo(pfad: String) = pfad.substringAfterLast('.', "").lowercase(Locale.ROOT) in videos
 }

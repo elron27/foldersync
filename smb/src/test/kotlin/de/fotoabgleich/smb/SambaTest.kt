@@ -10,6 +10,7 @@ import de.fotoabgleich.kern.Namen
 import de.fotoabgleich.kern.OrdnerQuelle
 import de.fotoabgleich.kern.OrdnerZiel
 import de.fotoabgleich.kern.Paar
+import de.fotoabgleich.kern.RichtungenVertrag
 import de.fotoabgleich.kern.Takt
 import de.fotoabgleich.kern.Verbindungsart
 import org.junit.jupiter.api.DisplayName
@@ -86,6 +87,13 @@ class VerbindungTest {
         for (plus in 0..2) SmbArt(Server.zugang(plus)).verbinde().use { assertTrue(name in it.unterordner("")); assertEquals(listOf("a", "B"), it.unterordner(name)) }
         o.deleteRecursively()
     }
+}
+
+/** Alle Zusagen für das Holen vom NAS und für beide Richtungen gegen Samba mit SMB 3.1.1. */
+class SambaRichtungenTest : RichtungenVertrag() {
+    private val name = "r ä" + System.nanoTime()
+    override val nas: File = File(Server.ordner, "daten/$name").apply { mkdirs(); deleteOnExit() }
+    override fun art() = SmbArt(Server.zugang(), name)
 }
 
 /** Abriss der echten Verbindung, volles Ziel, große Mengen. */

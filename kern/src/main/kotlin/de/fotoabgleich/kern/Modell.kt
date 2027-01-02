@@ -1,5 +1,22 @@
 package de.fotoabgleich.kern
 
+/** Wohin ein Ordnerpaar Dateien überträgt. Gelöscht wird in keiner Richtung. */
+enum class Richtung(val text: String, /** Vom Handy zum NAS. */ val hoch: Boolean, /** Vom NAS zum Handy. */ val runter: Boolean) {
+    ZUM_NAS("Vom Handy zum NAS", true, false),
+    BEIDE("In beide Richtungen", true, true),
+    ZUM_HANDY("Vom NAS zum Handy", false, true),
+}
+
+/** Was in beide Richtungen mit einer Datei geschieht, die auf beiden Seiten geändert wurde. Verloren geht in keinem Fall eine Fassung. */
+enum class Konfliktregel {
+    /** Jede Seite behält ihre Fassung und bekommt die andere unter einem zweiten Namen dazu. */
+    BEIDE_BEHALTEN,
+    /** Die Fassung vom NAS ersetzt die auf dem Handy, die alte wird auf dem Handy aufbewahrt. */
+    NAS_GEWINNT,
+    /** Die Fassung vom Handy ersetzt die auf dem NAS, die alte wird auf dem NAS aufbewahrt. */
+    HANDY_GEWINNT,
+}
+
 /** Der zuletzt bestätigte Stand einer Datei, je Seite getrennt. [sha] ist die SHA-256 des Inhalts. */
 data class Stand(
     val pfad: String,
@@ -12,7 +29,18 @@ data class Stand(
     val erneut: Boolean = false,
     /** Wurde auf dem Handy gelöscht. Taucht der Name mit anderem Inhalt wieder auf, ist es eine andere Datei. */
     val handyWeg: Boolean = false,
-)
+) {
+    /**
+     * Nach einem Konflikt steht schon fest, welche zwei Namen zusammengehören, die Übertragung steht aber noch aus.
+     * Ohne diesen Vermerk hielte ein Abgleich nach einem Abbruch die zweite Fassung für ein neues Foto und kopierte sie noch einmal.
+     */
+    val ausstehend get() = handyGroesse == AUSSTEHEND || nasGroesse == AUSSTEHEND
+
+    companion object {
+        /** Steht an Stelle der Größe auf der Seite, auf der die Datei erst noch ankommen muss. */
+        const val AUSSTEHEND = -1L
+    }
+}
 
 /** Eine angefangene große Übertragung. Bis [bestaetigt] ist alles am Ziel angekommen. */
 data class Teilstand(val pfad: String, val groesse: Long, val zeit: Long, val bestaetigt: Long)
@@ -42,6 +70,8 @@ data class Paar(
     val grosseVideosPruefen: Boolean = true,
     /** Der Nutzer hat die Vorschau des ersten Abgleichs bestätigt. */
     val bestaetigt: Boolean = true,
+    val richtung: Richtung = Richtung.ZUM_NAS,
+    val konfliktregel: Konfliktregel = Konfliktregel.BEIDE_BEHALTEN,
 )
 
 data class Takt(
@@ -57,14 +87,23 @@ data class Takt(
     val wiederverbinden: List<Long> = listOf(1_000, 4_000),
     /** Bei mehr Kandidaten ist eine vollständige Prüfung schneller. */
     val hoechstensEinzeln: Int = 2_000,
+    /** So viel Platz bleibt auf dem Handy immer frei. Ist der Speicher ganz voll, funktioniert dort kaum noch etwas. */
+    val reserveHandy: Long = 500_000_000,
 )
 
 enum class Meldungsart(/** Verhindert das Ergebnis "erfolgreich". */ val offen: Boolean) {
+    /** Vom Handy auf dem NAS angekommen, als neue Datei oder anstelle einer älteren Fassung. */
     UEBERTRAGEN(false), ERSETZT(false),
+    /** Vom NAS auf dem Handy angekommen, ebenso. */
+    GEHOLT(false), HANDY_ERSETZT(false),
+    /** Auf beiden Seiten geändert. Der Grund nennt, was mit den beiden Fassungen geschah. */
+    KONFLIKT(false),
     UEBERSPRUNGEN(true), FEHLER(true), BELEGT(true),
     /** Auf dem NAS gelöscht oder verschoben. */
     FEHLT_AM_NAS(false),
-    AM_NAS_GEAENDERT(false),
+    AM_NAS_GEAENDERT(false);
+
+    val zumHandy get() = this == GEHOLT || this == HANDY_ERSETZT
 }
 
 data class Meldung(val pfad: String, val art: Meldungsart, val grund: String = "")
@@ -97,15 +136,20 @@ data class Bericht(
     /** Zahl der Ersetzungen, für die eine Bestätigung fehlt. */
     val ersetzenOffen: Int = 0,
     val meldungen: List<Meldung> = emptyList(),
+    /** Wie viele der [dateien] vom NAS aufs Handy gingen. */
+    val geholt: Int = 0,
 ) {
+    val hochgeladen get() = dateien - geholt
     /** Datenmenge geteilt durch die Dauer des Übertragens samt Prüfung der Kopie. null ohne Übertragung. */
     val mbProSekunde: Double? get() = if (dateien == 0 || bytes == 0L) null else bytes / 1e6 / (maxOf(uebertragenMs, 1) / 1e3)
 }
 
+/** [uebertragen] geht zum NAS, [holen] kommt aufs Handy. */
 data class Vorschau(
-    val uebertragen: List<Eintrag>, val uebernehmen: List<String>, val auslassen: List<Meldung>, val gefiltert: Int,
+    val uebertragen: List<Eintrag>, val uebernehmen: List<String>, val auslassen: List<Meldung>, val gefiltert: Int, val holen: List<Eintrag> = emptyList(),
 ) {
     val bytes get() = uebertragen.sumOf { it.groesse }
+    val bytesHolen get() = holen.sumOf { it.groesse }
 }
 
 enum class Phase { VERBINDEN, PRUEFEN, UEBERTRAGEN }
@@ -121,9 +165,12 @@ data class Fortschritt(
     val restMs: Long? get() = bytesProSekunde?.takeIf { it > 0 }?.let { ((bytesGesamt - bytes).coerceAtLeast(0) / it * 1000).toLong() }
 }
 
-/** Zahlen zu einem Ordner der obersten Ebene eines Ordnerpaars. [name] ist leer für Dateien, die in keinem Unterordner liegen. */
-data class Ordnerstand(val name: String, val gesamt: Int, val offen: Int) {
-    val fertig get() = gesamt - offen
+/**
+ * Zahlen zu einem Ordner der obersten Ebene eines Ordnerpaars. [name] ist leer für Dateien, die in keinem Unterordner liegen.
+ * [offen] muss noch zum NAS, [holen] noch aufs Handy.
+ */
+data class Ordnerstand(val name: String, val gesamt: Int, val offen: Int, val holen: Int = 0) {
+    val fertig get() = gesamt - offen - holen
 }
 
 /** Schätzt die aktuelle Geschwindigkeit aus der Zahl der bisher übertragenen Bytes. */
