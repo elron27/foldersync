@@ -1,0 +1,8 @@
+<?xml version='1.0' encoding='utf-8'?>
+<testsuite name="Emulator" tests="5" failures="0" errors="0" skipped="0" timestamp="2027-01-02T06:51:23+00:00">
+  <testcase classname="de.fotoabgleich.app.GeraetTest" name="t1_fehlendes_Netzrecht_wird_genannt" />
+  <testcase classname="de.fotoabgleich.app.GeraetTest" name="t2_Verbindungstest_und_Keystore" />
+  <testcase classname="de.fotoabgleich.app.GeraetTest" name="t3_Start_von_Hand_ueber_den_Auftragsdienst_samt_Aufnahmeort" />
+  <testcase classname="de.fotoabgleich.app.GeraetTest" name="t4_Zeitplan_findet_neue_Fotos_ueber_den_Medienindex" />
+  <testcase classname="de.fotoabgleich.app.GeraetTest" name="t9_SR_737244_AK_sr15_nach_dem_Update_ist_alles_noch_da" ><properties><property name="reqseq:element" value="3e80f6ba-5c31-403a-995d-be5d5d737244"/><property name="reqseq:version" value="n2:6d564314e6e890c0"/><property name="reqseq:criterion" value="3e80f6ba-5c31-403a-995d-be5d5d737244:sr15"/><property name="reqseq:item" value="dae976e4c15bf463f7e97b87df68610c400594c3"/><property name="reqseq:date" value="2027-01-02T06:51:23+00:00"/></properties></testcase>
+</testsuite>
