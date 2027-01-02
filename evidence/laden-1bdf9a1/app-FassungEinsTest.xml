@@ -1,0 +1,5 @@
+<?xml version='1.0' encoding='UTF-8'?>
+<testsuite name="de.fotoabgleich.app.FassungEinsTest" tests="1" skipped="0" failures="0" errors="0" timestamp="2027-01-02T18:18:11.377Z" hostname="vm" time="9.307">
+  <properties />
+  <testcase name="eine Datenbank von Version 1 behaelt Konto, Ordnerpaar, Gedaechtnis und Verlauf" classname="de.fotoabgleich.app.FassungEinsTest" time="8.241" />
+  </testsuite>
