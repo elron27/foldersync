@@ -48,7 +48,7 @@ Verbindung und Einstellungen: siehe [Messwerte und Empfehlung](messwerte.md) und
 - [x] Am Handy mit Version 1.3 geprüft, nur mit Testbildern: zweimal 100 Bilder vom NAS geholt, alle 200 mit derselben SHA-256 wie das Original. Die 100 in einem Ordner ohne `.nomedia` stehen im Medienindex der Galerie. Ein danach auf dem Handy dazugelegtes Bild ging zum NAS
 - [ ] Geschwindigkeit vom NAS zum Handy neben dem Router messen. Am Arbeitsplatz waren es 4,4 und 4,6 MB/s, dort bremst aber schon die Verbindung
 - [x] Am Handy gefunden und behoben: „Neuer Ordner“ fehlte auf der obersten Ebene, lange Ordnernamen brachen mitten im Wort um, der Hinweis zum Akku klebte am Kopf
-- [ ] Besitzer gibt die Bilder dieser drei Änderungen frei ([Thread](https://claude.ai/code/project/chan_01LpmUNpbWdGgLmgyg6v21Ww?thread=cmsg_01LpmUNpbWdGgLmgyg6v21WwScCnYdwB8yfckqWrYm2swn))
+- [x] Besitzer hat die Bilder dieser drei Änderungen freigegeben (2.1.2027) ([Thread](https://claude.ai/code/project/chan_01LpmUNpbWdGgLmgyg6v21Ww?thread=cmsg_01LpmUNpbWdGgLmgyg6v21WwScCnYdwB8yfckqWrYm2swn))
 - [x] Testnachweise zu Stufe 2 in ReqSeq eintragen ([evidence](../evidence/stufe2-cc3bbb5)), ohne die Messungen am Handy
 - [ ] Ein unterbrochenes großes Video vom NAS dort fortsetzen, wo es abgebrochen ist. Bisher beginnt es von vorn
 
