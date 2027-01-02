@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="de.fotoabgleich.smb.SambaStoerungTest" tests="5" skipped="0" failures="0" errors="0" timestamp="2027-01-02T06:46:37.825Z" hostname="vm" time="6.102">
+  <properties/>
+  <testcase name="bleibt das NAS weg, scheitert der Lauf und der naechste setzt fort()" classname="de.fotoabgleich.smb.SambaStoerungTest" time="3.398"/>
+  <testcase name="[SR-91b29f/AK-v73w] volles Ziel hält an, entfernt die Teildatei und lässt alles andere unverändert" classname="de.fotoabgleich.smb.SambaStoerungTest" time="0.486"><properties><property name="reqseq:element" value="e1d8d805-4832-4828-849a-e8a3af91b29f"/><property name="reqseq:version" value="n2:6cf4e24981fd25bb"/><property name="reqseq:criterion" value="e1d8d805-4832-4828-849a-e8a3af91b29f:v73w"/><property name="reqseq:item" value="dae976e4c15bf463f7e97b87df68610c400594c3"/><property name="reqseq:date" value="2027-01-02T06:46:37.825Z"/></properties></testcase>
+  <testcase name="[SR-91b29f/AK-fdfk] mit neuem Platz überträgt der nächste Abgleich den Rest" classname="de.fotoabgleich.smb.SambaStoerungTest" time="0.463"><properties><property name="reqseq:element" value="e1d8d805-4832-4828-849a-e8a3af91b29f"/><property name="reqseq:version" value="n2:6cf4e24981fd25bb"/><property name="reqseq:criterion" value="e1d8d805-4832-4828-849a-e8a3af91b29f:fdfk"/><property name="reqseq:item" value="dae976e4c15bf463f7e97b87df68610c400594c3"/><property name="reqseq:date" value="2027-01-02T06:46:37.825Z"/></properties></testcase>
+  <testcase name="nach einem Abriss mitten im Video geht es ueber eine neue Verbindung weiter()" classname="de.fotoabgleich.smb.SambaStoerungTest" time="1.314"/>
+  <testcase name="eine tote Verbindung sperrt ihre Teildatei nicht fuer die neue()" classname="de.fotoabgleich.smb.SambaStoerungTest" time="0.259"/>
+</testsuite>
