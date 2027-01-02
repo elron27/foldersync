@@ -175,6 +175,15 @@ class OberflaecheTest : AppTest() {
     }
     private fun warteAufZeile(text: String) { val m = androidx.compose.ui.test.hasContentDescription(text); ui.waitUntil("\"$text\" erscheint", 15_000) { runCatching { ui.onAllNodes(androidx.compose.ui.test.hasScrollToNodeAction())[0].performScrollToNode(m) }; ui.onAllNodes(m).fetchSemanticsNodes().isNotEmpty() } }
 
+    @Test fun `nach einem Lauf zeigt die Startseite keine alte Zahl`() {
+        foto("A", "a.jpg"); val a = paar("A"); zu(Seite.Start); warte("1 Datei wartet")
+        val halt = java.util.concurrent.CountDownLatch(1); val lauf = Thread.currentThread(); val echt = app.laeufer.quelleFuer
+        // Das Auflisten für die Startseite bleibt hängen, wie bei sehr vielen Dateien. Der Lauf selbst kommt durch.
+        app.laeufer.quelleFuer = { o -> val q = echt(o); object : de.fotoabgleich.kern.Quelle by q { override fun liste(stopp: () -> Boolean) = q.also { if (Thread.currentThread() != lauf) halt.await() }.liste(stopp) } }
+        try { vonHand(a); warte("Gesichert bis"); ui.onNodeWithText("1 Datei wartet", true).assertDoesNotExist() } finally { halt.countDown() }
+        warteAufZeile("A, 1 Datei, vom Handy zum NAS, aktuell")
+    }
+
     @Test fun `ein geloeschter Ordner gilt nicht als gesichert`() {
         foto("A", "a.jpg"); val a = paar("A"); vonHand(a); zu(Seite.Start); warte("Gesichert bis")
         handy("A").deleteRecursively(); ui.runOnUiThread { ui.activity.recreate() }; warte("Ein Ordner fehlt"); ui.onNodeWithText("Gesichert bis", true).assertDoesNotExist()

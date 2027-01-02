@@ -23,9 +23,11 @@ Verbindung und Einstellungen: siehe [Messwerte und Empfehlung](messwerte.md) und
 - [x] Anforderungen aus dem Paket PKG-d62762 umsetzen und ohne Handy testen ([README](../README.md)). Neue Umgebungsvariablen: `APP_KEYSTORE`, `APP_KEYSTORE_PASSWORT`, `SMB_WLAN_PORT`, `BILDER_ORDNER`
 - [x] Den gewählten Entwurf einbauen: Farbfeld mit Zustand, eine Strecke je Ordner, Verlauf mit den angekommenen Fotos, Ordnerpaar als Satz
 - [x] Testnachweise zu Stufe 1 in ReqSeq eintragen ([evidence](../evidence/stufe1-dae976e)), ohne die Messungen am Handy
-- [ ] Besitzer gibt die Bildschirmfotos der neuen Oberfläche frei ([Thread](https://claude.ai/code/project/chan_01LpmUNpbWdGgLmgyg6v21Ww?thread=cmsg_01LpmUNpbWdGgLmgyg6v21WwScCnYdwB8yfckqWrYm2swn))
-- [ ] Eingabe des Besitzers: App am Handy installieren, Rechte erteilen, NAS-Passwort eintippen ([Thread](https://claude.ai/code/project/chan_01LpmUNpbWdGgLmgyg6v21Ww?thread=cmsg_01LpmUNpbWdGgLmgyg6v21WwScCnYdwB8yfckqWrYm2swn))
-- [ ] Am Handy messen: Geschwindigkeit (SR-25fdaf), 20.000 Dateien (SR-48495c, SR-ccff15), Aufnahmeort per USB-Vergleich (SR-4ae884), Netzwerkverkehr (SR-21f558, SR-3a848a), Update mit Dialog (SR-3a848a, SR-737244)
+- [x] Besitzer gibt die Bildschirmfotos der neuen Oberfläche frei (2.1.2027) ([Thread](https://claude.ai/code/project/chan_01LpmUNpbWdGgLmgyg6v21Ww?thread=cmsg_01LpmUNpbWdGgLmgyg6v21WwScCnYdwB8yfckqWrYm2swn))
+- [x] Eingabe des Besitzers: App am Handy installieren, Rechte erteilen, NAS-Passwort eintippen ([Thread](https://claude.ai/code/project/chan_01LpmUNpbWdGgLmgyg6v21Ww?thread=cmsg_01LpmUNpbWdGgLmgyg6v21WwScCnYdwB8yfckqWrYm2swn))
+- [x] Am Handy gemessen mit Version 1.1, 20.000 kleine Testdateien: Prüfung ohne Änderung 1 bis 2 Sekunden (SR-48495c, Ziel 30), mit 11 neuen Bildern und vollständiger Prüfung 12 Sekunden (SR-ccff15, Ziel 60)
+- [x] Startseite zeigte nach einem Abgleich kurz die Zahl von vorher, am Handy gefunden und behoben
+- [ ] Am Handy messen: Geschwindigkeit je dreimal (SR-25fdaf), automatischer Abgleich ohne vollständige Prüfung (SR-ccff15), Aufnahmeort per USB-Vergleich (SR-4ae884), Netzwerkverkehr (SR-21f558, SR-3a848a), Update mit Dialog (SR-3a848a, SR-737244)
 - [ ] 7 Tage ohne Öffnen der App am Honor-Handy, mit der Einstellung App-Start (SR-dd047d)
 - [ ] Besitzer entscheidet: Belegt eine andere Datei auf dem NAS den Namen, meldet die App das bisher nur ([Thread](https://claude.ai/code/project/chan_01LpmUNpbWdGgLmgyg6v21Ww?thread=cmsg_01LpmUNpbWdGgLmgyg6v21WwScCnYdwB8yfckqWrYm2swn))
 - [ ] Besitzer entscheidet: Ohne die Einstellung „Nur in bestimmten WLANs“ meldet sich der Zeitplan in jedem WLAN ohne Volumenbegrenzung an der gespeicherten NAS-Adresse an. In einem fremden WLAN könnte ein Angreifer diese Anmeldung mitschneiden. Vorschlag: das Heim-WLAN beim Einrichten abfragen ([Thread](https://claude.ai/code/project/chan_01LpmUNpbWdGgLmgyg6v21Ww?thread=cmsg_01LpmUNpbWdGgLmgyg6v21WwScCnYdwB8yfckqWrYm2swn))
