@@ -36,11 +36,11 @@ Verbindung und Einstellungen: siehe [Messwerte und Empfehlung](messwerte.md) und
 ## 2 Beide Richtungen
 - [x] Oberfläche ergänzen: Auswahl der Richtung beim Einrichten, Pfeile in beide Richtungen auf der Strecke, Fotos vom NAS im Verlauf
 - [x] Alle Anforderungen aus dem Paket PKG-cdece3 umsetzen und ohne Handy testen (Entscheidung D-95218c)
-- [ ] Besitzer gibt die Bildschirmfotos für beide Richtungen frei ([Thread](https://claude.ai/code/project/chan_01LpmUNpbWdGgLmgyg6v21Ww?thread=cmsg_01LpmUNpbWdGgLmgyg6v21WwNB8uictDhapjF3mSPgj9X4))
+- [x] Besitzer gibt die Bildschirmfotos für beide Richtungen frei ([Thread](https://claude.ai/code/project/chan_01LpmUNpbWdGgLmgyg6v21Ww?thread=cmsg_01LpmUNpbWdGgLmgyg6v21WwNB8uictDhapjF3mSPgj9X4))
 - [ ] Besitzer entscheidet: Ist ein Foto auf beiden Seiten geändert, behält die App ohne andere Einstellung beide Fassungen, die zweite heißt dann „Name (NAS).jpg“ oder „Name (Handy).jpg“ (SR-093c09) ([Thread](https://claude.ai/code/project/chan_01LpmUNpbWdGgLmgyg6v21Ww?thread=cmsg_01LpmUNpbWdGgLmgyg6v21WwNB8uictDhapjF3mSPgj9X4))
 - [ ] Besitzer entscheidet: Ein Foto, das auf dem NAS in einen anderen Ordner verschoben wurde, kommt als zusätzliche Datei aufs Handy. Die bisherige bleibt dort liegen ([Thread](https://claude.ai/code/project/chan_01LpmUNpbWdGgLmgyg6v21Ww?thread=cmsg_01LpmUNpbWdGgLmgyg6v21WwNB8uictDhapjF3mSPgj9X4))
 - [ ] Am Handy messen: Geschwindigkeit vom NAS zum Handy und Anzeige in der Galerie
-- [ ] Testnachweise zu Stufe 2 in ReqSeq eintragen
+- [x] Testnachweise zu Stufe 2 in ReqSeq eintragen ([evidence](../evidence/stufe2-cc3bbb5)), ohne die Messungen am Handy
 - [ ] Ein unterbrochenes großes Video vom NAS dort fortsetzen, wo es abgebrochen ist. Bisher beginnt es von vorn
 
 ## 3 Löschungen auf Wunsch
