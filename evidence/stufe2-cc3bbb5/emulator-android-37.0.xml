@@ -1,0 +1,9 @@
+<?xml version='1.0' encoding='utf-8'?>
+<testsuite name="Emulator" tests="6" failures="0" errors="0" skipped="0" timestamp="2027-01-02T11:13:39+00:00">
+  <testcase classname="de.fotoabgleich.app.GeraetTest" name="t1_fehlendes_Netzrecht_wird_genannt" />
+  <testcase classname="de.fotoabgleich.app.GeraetTest" name="t2_Verbindungstest_und_Keystore" />
+  <testcase classname="de.fotoabgleich.app.GeraetTest" name="t3_Start_von_Hand_ueber_den_Auftragsdienst_samt_Aufnahmeort" />
+  <testcase classname="de.fotoabgleich.app.GeraetTest" name="t4_Zeitplan_findet_neue_Fotos_ueber_den_Medienindex" />
+  <testcase classname="de.fotoabgleich.app.GeraetTest" name="t5_SR_eecc89_AK_ngj2_Foto_und_Video_vom_NAS_stehen_sofort_in_der_Galerie" ><properties><property name="reqseq:element" value="43e35c3e-0cf2-498d-b7e9-73eb7deecc89"/><property name="reqseq:version" value="n2:924561dc33f76a7a"/><property name="reqseq:criterion" value="43e35c3e-0cf2-498d-b7e9-73eb7deecc89:ngj2"/><property name="reqseq:item" value="cc3bbb5425cf5969342a42cef1243ec3dc1becc6"/><property name="reqseq:date" value="2027-01-02T11:13:39+00:00"/></properties></testcase>
+  <testcase classname="de.fotoabgleich.app.GeraetTest" name="t9_SR_737244_AK_sr15_nach_dem_Update_ist_alles_noch_da" ><properties><property name="reqseq:element" value="3e80f6ba-5c31-403a-995d-be5d5d737244"/><property name="reqseq:version" value="n2:6d564314e6e890c0"/><property name="reqseq:criterion" value="3e80f6ba-5c31-403a-995d-be5d5d737244:sr15"/><property name="reqseq:item" value="cc3bbb5425cf5969342a42cef1243ec3dc1becc6"/><property name="reqseq:date" value="2027-01-02T11:13:39+00:00"/></properties></testcase>
+</testsuite>
