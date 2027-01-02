@@ -31,6 +31,7 @@ Verbindung und Einstellungen: siehe [Messwerte und Empfehlung](messwerte.md) und
 - [x] Geschwindigkeit je dreimal neben dem Router gemessen, Version 1.1, Median laut App: Fotos mit Prüfung 24,8 MB/s (Ziel 25 knapp verfehlt), Videos mit Prüfung 32,0, Videos ohne Prüfung 61,7 (SR-25fdaf). Die App rechnet ohne die rund eine Sekunde Vorbereitung, über die ganze Dauer ist es etwas weniger
 - [x] Fotos schneller übertragen: Die App liest die Kopie schon zurück, während das NAS sie noch auf die Platte schreibt. Im nachgebauten WLAN rund 9 % schneller
 - [x] Androids Hilfsdatei `.nomedia` nicht mehr übertragen, am Handy gefunden
+- [x] Version 1.3 am Handy über 1.1 installiert: Konto, alle Ordnerpaare und der Verlauf sind noch da
 - [ ] Geschwindigkeit der Fotos mit Version 1.3 neu messen (SR-25fdaf/AK-s4pm)
 - [ ] Am Handy messen: automatischer Abgleich ohne vollständige Prüfung (SR-ccff15), Aufnahmeort per USB-Vergleich (SR-4ae884), Netzwerkverkehr (SR-21f558, SR-3a848a), Update mit Dialog (SR-3a848a, SR-737244)
 - [ ] 7 Tage ohne Öffnen der App am Honor-Handy, mit der Einstellung App-Start (SR-dd047d)
@@ -43,7 +44,10 @@ Verbindung und Einstellungen: siehe [Messwerte und Empfehlung](messwerte.md) und
 - [x] Besitzer gibt die Bildschirmfotos für beide Richtungen frei ([Thread](https://claude.ai/code/project/chan_01LpmUNpbWdGgLmgyg6v21Ww?thread=cmsg_01LpmUNpbWdGgLmgyg6v21WwNB8uictDhapjF3mSPgj9X4))
 - [ ] Besitzer entscheidet: Ist ein Foto auf beiden Seiten geändert, behält die App ohne andere Einstellung beide Fassungen, die zweite heißt dann „Name (NAS).jpg“ oder „Name (Handy).jpg“ (SR-093c09) ([Thread](https://claude.ai/code/project/chan_01LpmUNpbWdGgLmgyg6v21Ww?thread=cmsg_01LpmUNpbWdGgLmgyg6v21WwNB8uictDhapjF3mSPgj9X4))
 - [ ] Besitzer entscheidet: Ein Foto, das auf dem NAS in einen anderen Ordner verschoben wurde, kommt als zusätzliche Datei aufs Handy. Die bisherige bleibt dort liegen ([Thread](https://claude.ai/code/project/chan_01LpmUNpbWdGgLmgyg6v21Ww?thread=cmsg_01LpmUNpbWdGgLmgyg6v21WwNB8uictDhapjF3mSPgj9X4))
-- [ ] Am Handy messen: Geschwindigkeit vom NAS zum Handy und Anzeige in der Galerie
+- [x] Am Handy mit Version 1.3 geprüft, nur mit Testbildern: zweimal 100 Bilder vom NAS geholt, alle 200 mit derselben SHA-256 wie das Original, in der Galerie sichtbar. Danach gingen neue Bilder in beide Richtungen
+- [ ] Geschwindigkeit vom NAS zum Handy neben dem Router messen. Am Arbeitsplatz waren es 4,4 und 4,6 MB/s, dort bremst aber schon die Verbindung
+- [x] Am Handy gefunden und behoben: „Neuer Ordner“ fehlte auf der obersten Ebene, lange Ordnernamen brachen mitten im Wort um, der Hinweis zum Akku klebte am Kopf
+- [ ] Besitzer gibt die Bilder dieser drei Änderungen frei ([Thread](https://claude.ai/code/project/chan_01LpmUNpbWdGgLmgyg6v21Ww?thread=cmsg_01LpmUNpbWdGgLmgyg6v21WwScCnYdwB8yfckqWrYm2swn))
 - [x] Testnachweise zu Stufe 2 in ReqSeq eintragen ([evidence](../evidence/stufe2-cc3bbb5)), ohne die Messungen am Handy
 - [ ] Ein unterbrochenes großes Video vom NAS dort fortsetzen, wo es abgebrochen ist. Bisher beginnt es von vorn
 

@@ -228,8 +228,8 @@ private enum class Teil { HANDY, NAS, AUSWAHL, KONFLIKT, LOESCHEN, ZEITPLAN, WLA
 
     val unterordner by app.lade(p.handyOrdner, weg.besuch) { a -> p.handyOrdner.takeIf { it.isNotEmpty() }?.let { o -> a.laeufer.ordner(p)?.map { it.name }?.filter { it.isNotEmpty() }?.sortedBy { it.lowercase() } ?: emptyList<String>().takeIf { _ -> File(o).isDirectory } } }
     fun oeffne(t: Teil) = { teil = t }
-    val handyWort = (p.handyOrdner.ifEmpty { null }?.let { p.titel } ?: "Ordner wählen") to (if (neu) oeffne(Teil.HANDY) else null)
-    val nasWort = (if (nasGewaehlt) p.nasOrdner.substringAfterLast('/').ifEmpty { konten.firstOrNull { it.id == p.kontoId }?.freigabe ?: "?" } else "NAS-Ordner wählen") to (if (neu) oeffne(Teil.NAS) else null)
+    val handyWort = (p.handyOrdner.ifEmpty { null }?.let { umbrechbar(p.titel) } ?: "Ordner wählen") to (if (neu) oeffne(Teil.HANDY) else null)
+    val nasWort = (if (nasGewaehlt) umbrechbar(p.nasOrdner.substringAfterLast('/').ifEmpty { konten.firstOrNull { it.id == p.kontoId }?.freigabe ?: "?" }) else "NAS-Ordner wählen") to (if (neu) oeffne(Teil.NAS) else null)
     val anfang = when (p.richtung) {
         Richtung.ZUM_NAS -> listOf("Sichere" to null, handyWort, "vom Handy nach" to null, nasWort, "auf dem NAS," to null)
         Richtung.BEIDE -> listOf("Gleiche" to null, handyWort, "auf dem Handy mit" to null, nasWort, "auf dem NAS ab," to null)
@@ -316,11 +316,11 @@ private fun ordnernameGut(name: String) = name.isNotEmpty() && name.none { it in
         else File(wurzel, "DCIM/Camera").takeIf { it.isDirectory }?.let { k -> item { Zeile("Kamera", handyText(k.path), tippen = { hier = k }) } }
         aktion.fehler?.let { item { Fehlertext(it) } }
         items(ordner.orEmpty(), { it.path }) { o -> Zeile(o.name, tippen = { hier = o }) }
-        if (mitNeuem && hier != wurzel) item { Knoepfe { Nebenknopf("Neuer Ordner") { neu = "" } } }
+        if (mitNeuem) item { Knoepfe { Nebenknopf("Neuer Ordner") { neu = "" } } }
     }
     neu?.let { n ->
         val name = n.trim()
-        Frage("Neuer Ordner", "Wird in ${handyText(hier.path)} angelegt.", "Anlegen", {
+        Frage("Neuer Ordner", "Wird in ${if (hier == wurzel) "der obersten Ebene" else handyText(hier.path)} angelegt.", "Anlegen", {
             if (ordnernameGut(name)) { val o = File(hier, name); aktion.starte({ if (!o.isDirectory && !o.mkdir()) error("Der Ordner ließ sich nicht anlegen") }) { hier = o } }
             else aktion.fehler = "Dieser Name ist nicht möglich"
         }, { neu = null }) { androidx.compose.material3.OutlinedTextField(n, { neu = it }, Modifier.fillMaxWidth(), singleLine = true, label = { Text("Name") }) }
