@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="de.fotoabgleich.kern.ZufallTest" tests="8" skipped="0" failures="0" errors="0" timestamp="2027-01-02T06:46:38.357Z" hostname="vm" time="52.341">
+  <properties/>
+  <testcase name="Zufallsfolgen 5" classname="de.fotoabgleich.kern.ZufallTest" time="25.517"/>
+  <testcase name="Zufallsfolgen 1" classname="de.fotoabgleich.kern.ZufallTest" time="26.15"/>
+  <testcase name="Zufallsfolgen 2" classname="de.fotoabgleich.kern.ZufallTest" time="26.385"/>
+  <testcase name="Zufallsfolgen 8" classname="de.fotoabgleich.kern.ZufallTest" time="19.097"/>
+  <testcase name="Zufallsfolgen 3" classname="de.fotoabgleich.kern.ZufallTest" time="18.278"/>
+  <testcase name="Zufallsfolgen 4" classname="de.fotoabgleich.kern.ZufallTest" time="18.907"/>
+  <testcase name="Zufallsfolgen 6" classname="de.fotoabgleich.kern.ZufallTest" time="12.048"/>
+  <testcase name="Zufallsfolgen 7" classname="de.fotoabgleich.kern.ZufallTest" time="7.653"/>
+</testsuite>
