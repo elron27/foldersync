@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<testsuite name="Tempo am Handy, Version 1.3" tests="1" failures="0" errors="0" skipped="0">
+  <testcase classname="Messung am Handy" name="[SR-25fdaf/AK-s4pm] Fotos mit Prüfung der Kopie: Gesamtdauer 15, 17 und 14 s für je 100 Fotos (401 MB), Median rund 26,7 MB/s, Ziel 25" time="46"><properties><property name="reqseq:element" value="3e04c4e8-059d-4d43-8ef2-ae2db025fdaf"/><property name="reqseq:version" value="n2:7f55eb38e3c40fc2"/><property name="reqseq:criterion" value="3e04c4e8-059d-4d43-8ef2-ae2db025fdaf:s4pm"/><property name="reqseq:item" value="ef557c11ca35afc28bd9748441a16886a0155d24"/><property name="reqseq:date" value="2027-01-02T17:55:06.275Z"/></properties></testcase>
+</testsuite>
