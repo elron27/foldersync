@@ -25,6 +25,9 @@ class TempoTest : AbgleichVertragBasis() {
         return r
     }
 
+    /** Wie SR-25fdaf/AK-s4pm: 100 Fotos zu 4 MB mit Prüfung der Kopie. */
+    @Test fun fotos() = repeat(3) { runde -> repeat(100) { foto("$runde/$it.jpg", 4_000_000) }; lauf("100 Fotos zu 4 MB mit Pruefung", true) }
+
     @Test fun messen() {
         repeat(20) { foto("$it.jpg", 6_000_000) }
         lauf("20 Fotos zu 6 MB mit Pruefung", true)

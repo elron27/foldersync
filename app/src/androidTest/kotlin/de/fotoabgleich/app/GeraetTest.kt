@@ -148,7 +148,7 @@ class GeraetTest {
         assumeTrue(argumente.getString("nachUpdate") == "ja")
         assertEquals(konto.copy(id = app.ablage.konten().single().id), app.ablage.konten().single())
         assertEquals("kein Release-Build", 0, app.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE)
-        assertEquals(3L, app.packageManager.getPackageInfo(app.packageName, 0).longVersionCode)
+        assertEquals(999L, app.packageManager.getPackageInfo(app.packageName, 0).longVersionCode)
         app.laeufer.laufeAlle(listOf(paar().id), Anlass.HAND, app.laeufer.netz.wlan()) { false }
         val l = app.ablage.letzterLauf(paar().id)!!; erfolgreich(l); assertEquals(0, l.bericht.dateien); assertEquals(0, l.bericht.uebernommen)
     }

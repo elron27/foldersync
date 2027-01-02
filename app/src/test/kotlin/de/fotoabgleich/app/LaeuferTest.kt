@@ -35,6 +35,11 @@ class LaeuferTest : AppTest() {
 
     // ---- Von Hand ----
 
+    @Test fun `ein waehrend des Auflistens geloeschter Ordner gilt als nicht lesbar`() {
+        val a = paar("A"); val echt = app.laeufer.quelleFuer
+        app.laeufer.quelleFuer = { o -> val q = echt(o); object : de.fotoabgleich.kern.Quelle by q { override fun liste(stopp: () -> Boolean) = q.also { o.deleteRecursively() }.liste(stopp) } }
+        assertNull(app.laeufer.ordner(app.ablage.paar(a)!!))
+    }
     @Test fun SR_190af4_AK_cnn4_nur_das_gestartete_Ordnerpaar_laeuft() {
         foto("A", "a.jpg"); foto("B", "b.jpg"); val a = paar("A"); val b = paar("B")
         vonHand(a)

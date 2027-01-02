@@ -1,5 +1,6 @@
 package com.hierynomus.smbj.share
 
+import com.hierynomus.mssmb2.messages.SMB2Flush
 import com.hierynomus.mssmb2.messages.SMB2ReadResponse
 import com.hierynomus.mssmb2.messages.SMB2WriteResponse
 import com.hierynomus.smbj.io.ArrayByteChunkProvider
@@ -19,4 +20,9 @@ fun leseVoraus(datei: File, position: Long, laenge: Int): Future<SMB2ReadRespons
 fun schreibeVoraus(datei: File, position: Long, puffer: ByteArray, laenge: Int): Future<SMB2WriteResponse> {
     val stueck = ArrayByteChunkProvider(puffer, 0, laenge, position)
     return datei.share.writeAsync(datei.fileId, stueck).also { check(!stueck.isAvailable) { "Block zu groß" } }
+}
+
+/** Bittet den Server, die Datei auf die Platte zu schreiben, ohne auf die Antwort zu warten. */
+fun sichereVoraus(datei: File): Future<SMB2Flush> = datei.share.treeConnect.let { b ->
+    b.session.send(SMB2Flush(b.negotiatedProtocol.dialect, datei.fileId, b.session.sessionId, b.treeId))
 }

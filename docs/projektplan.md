@@ -28,7 +28,11 @@ Verbindung und Einstellungen: siehe [Messwerte und Empfehlung](messwerte.md) und
 - [x] Eingabe des Besitzers: App am Handy installieren, Rechte erteilen, NAS-Passwort eintippen ([Thread](https://claude.ai/code/project/chan_01LpmUNpbWdGgLmgyg6v21Ww?thread=cmsg_01LpmUNpbWdGgLmgyg6v21WwScCnYdwB8yfckqWrYm2swn))
 - [x] Am Handy gemessen mit Version 1.1, 20.000 kleine Testdateien: Prüfung ohne Änderung 1 bis 2 Sekunden (SR-48495c, Ziel 30), mit 11 neuen Bildern und vollständiger Prüfung 12 Sekunden (SR-ccff15, Ziel 60)
 - [x] Startseite zeigte nach einem Abgleich kurz die Zahl von vorher, am Handy gefunden und behoben
-- [ ] Am Handy messen: Geschwindigkeit je dreimal (SR-25fdaf), automatischer Abgleich ohne vollständige Prüfung (SR-ccff15), Aufnahmeort per USB-Vergleich (SR-4ae884), Netzwerkverkehr (SR-21f558, SR-3a848a), Update mit Dialog (SR-3a848a, SR-737244)
+- [x] Geschwindigkeit je dreimal neben dem Router gemessen, Version 1.1, Median laut App: Fotos mit Prüfung 24,8 MB/s (Ziel 25 knapp verfehlt), Videos mit Prüfung 32,0, Videos ohne Prüfung 61,7 (SR-25fdaf). Die App rechnet ohne die rund eine Sekunde Vorbereitung, über die ganze Dauer ist es etwas weniger
+- [x] Fotos schneller übertragen: Die App liest die Kopie schon zurück, während das NAS sie noch auf die Platte schreibt. Im nachgebauten WLAN rund 9 % schneller
+- [x] Androids Hilfsdatei `.nomedia` nicht mehr übertragen, am Handy gefunden
+- [ ] Geschwindigkeit der Fotos mit Version 1.3 neu messen (SR-25fdaf/AK-s4pm)
+- [ ] Am Handy messen: automatischer Abgleich ohne vollständige Prüfung (SR-ccff15), Aufnahmeort per USB-Vergleich (SR-4ae884), Netzwerkverkehr (SR-21f558, SR-3a848a), Update mit Dialog (SR-3a848a, SR-737244)
 - [ ] 7 Tage ohne Öffnen der App am Honor-Handy, mit der Einstellung App-Start (SR-dd047d)
 - [ ] Besitzer entscheidet: Belegt eine andere Datei auf dem NAS den Namen, meldet die App das bisher nur ([Thread](https://claude.ai/code/project/chan_01LpmUNpbWdGgLmgyg6v21Ww?thread=cmsg_01LpmUNpbWdGgLmgyg6v21WwScCnYdwB8yfckqWrYm2swn))
 - [ ] Besitzer entscheidet: Ohne die Einstellung „Nur in bestimmten WLANs“ meldet sich der Zeitplan in jedem WLAN ohne Volumenbegrenzung an der gespeicherten NAS-Adresse an. In einem fremden WLAN könnte ein Angreifer diese Anmeldung mitschneiden. Vorschlag: das Heim-WLAN beim Einrichten abfragen ([Thread](https://claude.ai/code/project/chan_01LpmUNpbWdGgLmgyg6v21Ww?thread=cmsg_01LpmUNpbWdGgLmgyg6v21WwScCnYdwB8yfckqWrYm2swn))

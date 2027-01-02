@@ -11,6 +11,7 @@ import com.hierynomus.mssmb2.SMB2CreateOptions
 import com.hierynomus.mssmb2.SMB2Dialect
 import com.hierynomus.mssmb2.SMB2ShareAccess
 import com.hierynomus.mssmb2.SMBApiException
+import com.hierynomus.mssmb2.messages.SMB2Flush
 import com.hierynomus.mssmb2.messages.SMB2ReadResponse
 import com.hierynomus.mssmb2.messages.SMB2WriteResponse
 import com.hierynomus.smbj.SMBClient
@@ -20,6 +21,7 @@ import com.hierynomus.smbj.share.DiskShare
 import com.hierynomus.smbj.share.File
 import com.hierynomus.smbj.share.leseVoraus
 import com.hierynomus.smbj.share.schreibeVoraus
+import com.hierynomus.smbj.share.sichereVoraus
 import de.fotoabgleich.kern.Abgebrochen
 import de.fotoabgleich.kern.Eintrag
 import de.fotoabgleich.kern.Fehler
@@ -231,7 +233,14 @@ class SmbZiel internal constructor(zugang: Zugang, ordner: String, oeffne: (Stri
             if (n != u.laenge) throw Fehler(Fehlerart.DATEI, "nur $n von ${u.laenge} Byte geschrieben")
             u.bestaetigt(u.bis)
         }
-        override fun warte() = smb { while (unterwegs.isNotEmpty()) warteAufErsten(); datei.flush() }
+        /** Die Bitte an das NAS, alles auf die Platte zu schreiben. Bis zur Antwort liest die App die Kopie schon zurück. */
+        private var gesichert: Future<SMB2Flush>? = null
+        override fun warte() = smb { while (unterwegs.isNotEmpty()) warteAufErsten(); warteAufPlatte(); gesichert = sichereVoraus(datei) }
+        private fun warteAufPlatte() {
+            val antwort = (gesichert ?: return).get(WARTEN_S, TimeUnit.SECONDS)
+            if (antwort.header.statusCode != NtStatus.STATUS_SUCCESS.value) throw SMBApiException(antwort.header, "Sichern abgelehnt")
+            gesichert = null
+        }
         override fun lies(stopp: () -> Boolean, nimm: (ByteArray, Int) -> Unit) = smb { liesVoraus(datei, groesse, voraus, stopp, nimm) }
         override fun setzeZeit(ms: Long) = smb {
             val nicht = FileBasicInformation.DONT_SET
@@ -241,7 +250,8 @@ class SmbZiel internal constructor(zugang: Zugang, ordner: String, oeffne: (Stri
             val i = datei.fileInformation
             i.standardInformation.endOfFile to i.basicInformation.lastWriteTime.toEpochMillis()
         }
-        override fun fertig(ziel: String, ersetzen: Boolean) = smb { datei.rename(voll(ziel), ersetzen) }
+        // Unter ihrem endgültigen Namen erscheint eine Datei erst, wenn sie sicher auf der Platte liegt.
+        override fun fertig(ziel: String, ersetzen: Boolean) = smb { warteAufPlatte(); datei.rename(voll(ziel), ersetzen) }
         override fun verwirf() = smb { datei.deleteOnClose() }
         override fun close() = smb { datei.close() }
     }

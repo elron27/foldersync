@@ -201,7 +201,9 @@ class Laeufer(private val app: FotoApp) {
     fun ordner(p: Ordnerpaar): List<Ordnerstand>? {
         val q = quelleFuer(File(p.handyOrdner))
         if (q.hindernis() != null) return null
-        return ordnerstaende(q.liste { false }, p.filter, app.ablage.gedaechtnis(p.id).staende(), p.richtung)
+        // Der Ordner kann auch erst beim Auflisten verschwinden.
+        val liste = try { q.liste { false } } catch (_: Fehler) { return null }
+        return ordnerstaende(liste, p.filter, app.ablage.gedaechtnis(p.id).staende(), p.richtung)
     }
 
     companion object {
