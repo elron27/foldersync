@@ -243,7 +243,7 @@ class Abgleich(
         return neu.toList() to ersetzen.toList()
     }
 
-    private fun uebernimmWennGleich(z: Ziel, h: Eintrag, n: Eintrag) {
+    private fun uebernimmWennGleich(z: Ziel, h: Eintrag, n: Eintrag): Boolean {
         val sha = gleicherInhalt(z, h, n.pfad)
         when {
             quelle.eintrag(h.pfad) != h -> meldungen += geaendertWaehrenddessen(h)
@@ -251,8 +251,10 @@ class Abgleich(
             else -> {
                 gedaechtnis.merke(listOf(Stand(h.pfad, h.groesse, h.zeit, n.pfad, n.groesse, n.zeit, sha)))
                 uebernommen.incrementAndGet()
+                return true
             }
         }
+        return false
     }
 
     /** Liest beide Seiten nebeneinander und hört beim ersten Unterschied auf. Ergebnis ist die Prüfsumme oder null. */
@@ -308,13 +310,12 @@ class Abgleich(
         fun tu(z: Ziel, s: Schritt) {
             var davon = 0L
             var ok = false
-            try {
-                uebertrage(z, s) { davon += it; unterwegs.addAndGet(it); stand(s.handy) }
-                ok = true
+            val da = try {
+                uebertrage(z, s) { davon += it; unterwegs.addAndGet(it); stand(s.handy) }.also { ok = true }
             } finally {
                 if (!ok) unterwegs.addAndGet(-davon)
             }
-            fertig.incrementAndGet(); fertigJe.getValue(obersterOrdner(s.handy.pfad)).incrementAndGet(); ordner.set(ordner())
+            if (da) { fertig.incrementAndGet(); fertigJe.getValue(obersterOrdner(s.handy.pfad)).incrementAndGet(); ordner.set(ordner()) }
             stand(s.handy)
         }
         val (gross, klein) = schritte.partition { it.handy.groesse >= takt.grossAb }
@@ -325,9 +326,10 @@ class Abgleich(
 
     private fun geaendertWaehrenddessen(h: Eintrag) = Meldung(h.pfad, Meldungsart.UEBERSPRUNGEN, "Die Datei wurde gerade geschrieben oder geändert. Der nächste Abgleich versucht es erneut")
 
-    private fun uebertrage(z: Ziel, s: Schritt, fortschritt: (Long) -> Unit) {
+    /** Gibt zurück, ob die Datei danach auf dem NAS liegt. Sonst nennt eine Meldung den Grund. */
+    private fun uebertrage(z: Ziel, s: Schritt, fortschritt: (Long) -> Unit): Boolean {
         val h = s.handy
-        if (!istRuhig(h)) { meldungen += geaendertWaehrenddessen(h); return }
+        if (!istRuhig(h)) { meldungen += geaendertWaehrenddessen(h); return false }
         val gross = h.groesse >= takt.grossAb
         val angefangen = if (gross) gedaechtnis.teile().find { it.pfad == h.pfad && it.groesse == h.groesse && it.zeit == h.zeit } else null
         val name = Namen.teilName(h.pfad)
@@ -337,7 +339,7 @@ class Abgleich(
         var behalten = false
         try {
             val sha = schreibe(teil, h, angefangen, gross, fortschritt)
-            if (sha == null) { meldungen += geaendertWaehrenddessen(h); return }
+            if (sha == null) { meldungen += geaendertWaehrenddessen(h); return false }
             val (am, _) = teil.stand()
             if (am != h.groesse) throw Fehler(Fehlerart.DATEI, "am NAS kamen $am von ${h.groesse} Byte an")
             val pruefen = !gross || !Namen.istVideo(h.pfad) || paar.grosseVideosPruefen
@@ -351,9 +353,9 @@ class Abgleich(
                         // Ein früherer Lauf kam bis zum Umbenennen, aber nicht mehr bis zum Merken.
                         sha -> {
                             gedaechtnis.merke(listOf(Stand(h.pfad, h.groesse, h.zeit, s.nas.pfad, s.nas.groesse, s.nas.zeit, alt)))
-                            uebernommen.incrementAndGet(); gedaechtnis.vergissTeil(h.pfad); return
+                            uebernommen.incrementAndGet(); gedaechtnis.vergissTeil(h.pfad); return true
                         }
-                        else -> { meldungen += belegt(h, "Die Datei wurde auf dem Handy und auf dem NAS geändert. Die Fassung auf dem NAS bleibt"); gedaechtnis.vergissTeil(h.pfad); return }
+                        else -> { meldungen += belegt(h, "Die Datei wurde auf dem Handy und auf dem NAS geändert. Die Fassung auf dem NAS bleibt"); gedaechtnis.vergissTeil(h.pfad); return false }
                     }
                     if (!ersetzenFreigegeben) gedaechtnis.merkeErsetzung(uhr())
                     s.nas.pfad.also { teil.fertig(it, true) }
@@ -364,9 +366,9 @@ class Abgleich(
                         // Ging nur die Antwort auf das Umbenennen verloren, liegt die Datei schon richtig da.
                         val da = if (x.art == Fehlerart.NAME_BELEGT) z.eintrag(it) else null
                         if (da?.groesse != h.groesse) throw x
-                        uebernimmWennGleich(z, h, da.copy(pfad = it))
+                        val gleich = uebernimmWennGleich(z, h, da.copy(pfad = it))
                         if (gross) gedaechtnis.vergissTeil(h.pfad)
-                        return
+                        return gleich
                     }
                 }
             }
@@ -378,6 +380,7 @@ class Abgleich(
             meldungen += m
             dateien.incrementAndGet(); bytes.addAndGet(h.groesse)
             angekommen(m, h.groesse)
+            return true
         } catch (x: Throwable) {
             // Nur ein Abriss oder Abbruch lässt eine große Teildatei liegen, damit es dort weitergeht.
             val fortsetzbar = gross && (x is Abgebrochen || x is Fehler && x.art in NEU_VERBINDEN)

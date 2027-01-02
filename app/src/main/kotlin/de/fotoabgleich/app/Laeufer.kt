@@ -1,5 +1,6 @@
 package de.fotoabgleich.app
 
+import android.database.sqlite.SQLiteException
 import android.net.Network
 import de.fotoabgleich.kern.Abgebrochen
 import de.fotoabgleich.kern.Abgleich
@@ -165,8 +166,10 @@ class Laeufer(private val app: FotoApp) {
         @Synchronized fun merke(m: Meldung, groesse: Long) { neu += m; bytes += groesse }
         @Synchronized fun schreibe() {
             if (neu.isEmpty() || System.nanoTime() - zuletzt < 1_000_000_000) return
-            app.ablage.merkeAngekommen(lauf, neu, bytes)
-            neu.clear(); bytes = 0; zuletzt = System.nanoTime()
+            zuletzt = System.nanoTime()
+            // Ein Fehler beim Notieren darf keine Übertragung abbrechen. Am Ende schreibt der Läufer ohnehin den ganzen Bericht.
+            try { app.ablage.merkeAngekommen(lauf, neu, bytes) } catch (_: SQLiteException) { return }
+            neu.clear(); bytes = 0
         }
     }
 

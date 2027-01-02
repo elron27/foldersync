@@ -33,6 +33,15 @@ class FortschrittTest {
         )
     }
 
+    @Test fun `eine uebersprungene Datei zaehlt nicht als angekommen`(@org.junit.jupiter.api.io.TempDir ordner: java.io.File) {
+        val handy = ordner.resolve("handy").apply { mkdirs() }; val nas = ordner.resolve("nas").apply { mkdirs() }
+        handy.resolve("a.jpg").apply { writeText("a"); setLastModified(1_700_000_000_000) }; handy.resolve("frisch.jpg").apply { writeText("b"); setLastModified(1_700_000_000_001) }
+        val paar = Paar("k"); Abgleich.richteEin(OrdnerZiel(nas), paar.kennung); val f = ConcurrentLinkedQueue<Fortschritt>()
+        val b = Abgleich(paar, OrdnerQuelle(handy), Verbindungsart { OrdnerZiel(nas) }, GedaechtnisImSpeicher(), Takt(verbindungen = 1, ruhezeitMs = 0), melde = { f += it; if (it.datei == "a.jpg" && it.fertig == 1) handy.resolve("frisch.jpg").appendText("wächst noch") }).laufe(true)
+        assertEquals(Ergebnis.UNVOLLSTAENDIG, b.ergebnis); assertEquals(1, b.dateien)
+        f.last().let { assertEquals(1 to 1, it.fertig to it.offen); assertEquals(listOf(Ordnerstand("", 2, 1)), it.ordner) }
+    }
+
     @Test fun `ein Lauf meldet den Stand je Ordner und jede angekommene Datei`(@org.junit.jupiter.api.io.TempDir ordner: java.io.File) {
         val handy = ordner.resolve("handy"); val nas = ordner.resolve("nas").apply { mkdirs() }
         for (p in listOf("Wandern/a.jpg", "Wandern/Alpen/b.jpg", "x.jpg")) handy.resolve(p).apply { parentFile.mkdirs(); writeText(p); setLastModified(1_700_000_000_000) }

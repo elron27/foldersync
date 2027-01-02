@@ -41,6 +41,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
 import de.fotoabgleich.app.Ankunft
 import de.fotoabgleich.app.Anlass
@@ -79,10 +80,13 @@ private fun FotoApp.ordnerankunft(laeufe: List<Lauf>): List<Ordnerankunft> {
 /** Der Tag, von dem der Verlauf oben erzählt: der letzte, an dem etwas angekommen ist. */
 private class Tag(val laeufe: List<Lauf>, val ordner: List<Ordnerankunft>)
 
+/** Mehr, als in 90 Tagen zusammenkommt. Sonst wäre „kein Abgleich ging schief“ nur für die jüngsten wahr. */
+private const val ALLE = 20_000
+
 @Composable fun ProtokollSeite(app: FotoApp, weg: Weg, paarId: Long?) {
-    val laeufe by app.lade(paarId) { it.ablage.laeufe(paarId) }
+    val laeufe by app.lade(paarId) { it.ablage.laeufe(paarId, ALLE) }
     val tag by app.lade(paarId) { a ->
-        val l = a.ablage.laeufe(paarId).filter { it.bericht.dateien > 0 }
+        val l = a.ablage.laeufe(paarId, ALLE).filter { it.bericht.dateien > 0 }
         val heute = l.takeWhile { tag(it.bericht.beginn) == tag(l.first().bericht.beginn) }
         listOf(if (heute.isEmpty()) null else Tag(heute, a.ordnerankunft(heute)))
     }
@@ -123,10 +127,10 @@ private class Tag(val laeufe: List<Lauf>, val ordner: List<Ordnerankunft>)
 /** Je Ordner die Richtung, die Anzahl und kleine Bilder. Antippen zeigt die Namen. */
 private fun LazyListScope.angekommen(ordner: List<Ordnerankunft>) = items(ordner) { o ->
     var offen by remember { mutableStateOf(false) }
-    Column(Modifier.clickable(onClickLabel = if (offen) "Namen ausblenden" else "Namen zeigen") { offen = !offen }.fillMaxWidth().padding(RAND, 8.dp), Arrangement.spacedBy(8.dp)) {
-        if (eng) Text(o.name, Modifier.semantics { heading() }, style = MaterialTheme.typography.titleSmall)
+    Column(Modifier.clickable(onClickLabel = if (offen) "Namen ausblenden" else "Namen zeigen", role = Role.Button) { offen = !offen }.semantics { stateDescription = if (offen) "Namen sichtbar" else "zugeklappt" }.fillMaxWidth().padding(RAND, 8.dp), Arrangement.spacedBy(8.dp)) {
+        if (eng) Text(o.name, style = MaterialTheme.typography.titleSmall)
         Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
-            if (!eng) Text(o.name, Modifier.weight(1f).semantics { heading() }, style = MaterialTheme.typography.titleSmall)
+            if (!eng) Text(o.name, Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
             Row(Modifier.semantics(mergeDescendants = true) { }, Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
                 Text("Handy", style = MaterialTheme.typography.labelMedium); Zeichen(Symbol.PFEIL, "nach", 18.dp, farben.akzent); Text("NAS", style = MaterialTheme.typography.labelMedium)
             }
@@ -203,10 +207,11 @@ private val BILDER = Dispatchers.IO.limitedParallelism(3)
         item { Zeile("Ergebnis", null, b.ergebnis.text, farbe = if (b.ergebnis == Ergebnis.FEHLGESCHLAGEN) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant) }
         item { Zeile("Beginn", l.anlass.text, datum(b.beginn)) }
         if (b.ergebnis != Ergebnis.LAEUFT) {
-            item { Zeile("Dauer", null, dauer(b.dauerMs)) }
-            item { Zeile("Davon Prüfen", if (b.vollstaendigGeprueft) "alle Dateien auf Handy und NAS" else "nur Änderungen", dauer(b.pruefenMs)) }
-            if (b.dateien > 0) item { Zeile("Davon Übertragen", "samt Kontrolle der Kopien", dauer(b.uebertragenMs)) }
-            b.mbProSekunde?.let { t -> item { Zeile("Geschwindigkeit", null, tempo(t)) } }
+            // Hat Android die App beendet, kennt das Protokoll nur, was bis dahin angekommen ist.
+            if (!l.unterbrochen || b.dauerMs > 0) item { Zeile("Dauer", null, dauer(b.dauerMs)) }
+            if (!l.unterbrochen || b.dauerMs > 0) item { Zeile("Davon Prüfen", if (b.vollstaendigGeprueft) "alle Dateien auf Handy und NAS" else "nur Änderungen", dauer(b.pruefenMs)) }
+            if (b.dateien > 0 && b.uebertragenMs > 0) item { Zeile("Davon Übertragen", "samt Kontrolle der Kopien", dauer(b.uebertragenMs)) }
+            b.mbProSekunde?.takeIf { b.uebertragenMs > 0 }?.let { t -> item { Zeile("Geschwindigkeit", null, tempo(t)) } }
             item { Zeile("Übertragen", null, if (b.dateien == 0) "0 Dateien" else "${dateien(b.dateien)}, ${menge(b.bytes)}") }
             if (b.uebernommen > 0) item { Zeile("Übernommen", "lagen schon gleich auf dem NAS", zahl(b.uebernommen)) }
         }

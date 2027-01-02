@@ -138,6 +138,16 @@ class OberflaecheTest : AppTest() {
     }
     private fun warteAufZeile(text: String) { val m = androidx.compose.ui.test.hasContentDescription(text); ui.waitUntil("\"$text\" erscheint", 15_000) { runCatching { ui.onAllNodes(androidx.compose.ui.test.hasScrollToNodeAction())[0].performScrollToNode(m) }; ui.onAllNodes(m).fetchSemanticsNodes().isNotEmpty() } }
 
+    @Test fun `ein geloeschter Ordner gilt nicht als gesichert`() {
+        foto("A", "a.jpg"); val a = paar("A"); vonHand(a); zu(Seite.Start); warte("Gesichert bis")
+        handy("A").deleteRecursively(); ui.runOnUiThread { ui.activity.recreate() }; warte("Ein Ordner fehlt"); ui.onNodeWithText("Gesichert bis", true).assertDoesNotExist()
+    }
+    @Test fun `waehrend eines Laufs gelten offene Ordner anderer Ordnerpaare nicht als aktuell`() {
+        foto("A", "a.jpg"); foto("B", "b.jpg"); foto("C", "c.jpg"); val a = paar("A"); paar("B"); val c = paar("C"); vonHand(c)
+        @Suppress("UNCHECKED_CAST") val aktiv = app.laeufer.aktiv as kotlinx.coroutines.flow.MutableStateFlow<Map<Long, Fortschritt?>>
+        aktiv.value = mapOf(a to Fortschritt(Phase.UEBERTRAGEN, 0, 1, 0, 10, "a.jpg", 10, null, listOf(Ordnerstand("", 1, 1)))); zu(Seite.Start); warte("1 weiterer Ordner ist schon aktuell"); aktiv.value = emptyMap()
+    }
+
     @Test fun `viele Ordner bleiben auf der Startseite zugeklappt`() {
         repeat(14) { foto("Bilder", "Ordner%02d/a.jpg".format(it)) }; val a = paar("Bilder"); vonHand(a); foto("Bilder", "Ordner13/neu.jpg")
         zu(Seite.Start); warteAufZeile("Ordner13, 2 Dateien, vom Handy zum NAS, 1 zum NAS"); rolle("Alle 14 Ordner")
@@ -168,8 +178,8 @@ class OberflaecheTest : AppTest() {
         zu(Seite.Start); warte("nichts Neues"); warteAufZeile("Zoo, 4 Dateien, vom Handy zum NAS, aktuell".replace("Zoo, 4", "Events, 9")); bild("06-gesichert")
         zu(Seite.Protokoll(null)); warte("11 Dateien angekommen"); Thread.sleep(1500); bild("07-verlauf"); zu(Seite.LaufDetail(app.ablage.laeufe(a).first().id)); warte("sind angekommen"); Thread.sleep(1000); bild("08-lauf")
         malen("Familie", 5, true); foto("Bilder", "Garten/neu.jpg", landschaft(3)); beimVerbinden = { throw Fehler(Fehlerart.NICHT_ERREICHBAR) }; jetzt += 3_600_000; vonHand(a)
-        zu(Seite.Start); warte("antwortet nicht"); warteAufZeile("Familie, 14 Dateien, vom Handy zum NAS, 5 zum NAS"); ui.onNode(androidx.compose.ui.test.hasScrollToNodeAction()).performScrollToNode(hasText("antwortet nicht", true)); bild("09-fehler")
-        beimVerbinden = {}; zu(Seite.Paar(a)); warte("Zuletzt fehlgeschlagen"); bild("10-ordnerpaar")
+        zu(Seite.Start); warte("antwortet nicht"); warteAufZeile("Familie, 14 Dateien, vom Handy zum NAS, 5 zum NAS, gestört"); ui.onNode(androidx.compose.ui.test.hasScrollToNodeAction()).performScrollToNode(hasText("antwortet nicht", true)); bild("09-fehler")
+        beimVerbinden = {}; zu(Seite.Paar(a)); warte("Zuletzt fehlgeschlagen"); bild("10-ordnerpaar"); jetzt += 60_000; vonHand(a)
         val b = paar("WhatsApp", bestaetigt = false); zu(Seite.Vorschau(b)); warte("Abgleich starten"); bild("11-vorschau"); zu(Seite.Einstellungen); warte("Ordnerpaare"); bild("12-einstellungen")
         akku(false); hersteller("HONOR"); zu(Seite.Hintergrund); bild("13-hintergrund"); akku(true); app.ablage.loeschePaar(b)
         @Suppress("UNCHECKED_CAST") val aktiv = app.laeufer.aktiv as kotlinx.coroutines.flow.MutableStateFlow<Map<Long, Fortschritt?>>

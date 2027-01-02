@@ -72,6 +72,8 @@ import de.fotoabgleich.kern.Phase
 private class Lage(val paare: List<Ordnerpaar>, val konten: List<Konto>, val letzte: Map<Long, Lauf>) {
     val bereit = paare.filter { it.bestaetigt }
     val gestoert = bereit.mapNotNull { letzte[it.id] }.filter { it.bericht.ergebnis in setOf(Ergebnis.FEHLGESCHLAGEN, Ergebnis.UNVOLLSTAENDIG, Ergebnis.ERSETZEN_OFFEN) }.associateBy { it.paarId }
+    /** Die Störung, von der die Startseite spricht: zuerst, was eine Entscheidung braucht. */
+    val stoerung = gestoert.values.minByOrNull { listOf(Ergebnis.ERSETZEN_OFFEN, Ergebnis.FEHLGESCHLAGEN, Ergebnis.UNVOLLSTAENDIG).indexOf(it.bericht.ergebnis) }
 }
 
 private enum class Art { RUHIG, LAEUFT, FEHLER }
@@ -96,7 +98,7 @@ private const val KURZ = 7
     val laeuft = aktiv.isNotEmpty()
     val f = aktiv.values.firstOrNull { it != null }
     val offen = ordner?.filterKeys { id -> l.bereit.any { it.id == id } }?.values?.sumOf { o -> o.orEmpty().sumOf { it.offen } }
-    val kopf = if (laeuft) laufkopf(f) else ruhekopf(app, weg, l, mangel, offen, start)
+    val kopf = if (laeuft) laufkopf(f) else ruhekopf(weg, l, mangel, offen, ordner?.let { o -> l.bereit.firstOrNull { it.id in o && o[it.id] == null } }, start)
     val zeilen = if (laeuft) laufzeilen(l, aktiv, ordner.orEmpty()) else ordner?.let { ruhezeilen(l, it) }.orEmpty()
     val fehler = kopf.art == Art.FEHLER && zeilen.any { it.strecke == Streckenlage.GESTOERT }
     val sichtbar = when { fehler -> zeilen.filter { it.strecke != Streckenlage.AKTUELL }; else -> zeilen }
@@ -121,7 +123,7 @@ private const val KURZ = 7
                 if (sichtbar.size > KURZ + 1) item { Verweis(if (alle) "Weniger Ordner zeigen" else "Alle ${sichtbar.size} Ordner") { alle = !alle } }
             }
             if (laeuft) item { Unterwegs(f, l, ordner.orEmpty(), zeilen) }
-            else if (l.paare.isNotEmpty()) item { Fuss(weg, l, fehler, zeilen) }
+            else if (l.konten.isNotEmpty()) item { Fuss(weg, l, fehler, zeilen) }
         }
         if (laeuft) Column(Modifier.fillMaxWidth().padding(RAND, 12.dp, RAND, 24.dp)) { Nebenknopf("Abbrechen") { app.laeufer.brichAlleAb() } }
         Spacer(Modifier.windowInsetsBottomHeight(WindowInsets.navigationBars))
@@ -135,14 +137,15 @@ private fun laufkopf(f: Fortschritt?) = when (f?.phase) {
     Phase.UEBERTRAGEN -> Kopf(Art.LAEUFT, f.restMs?.let(::restzeit) ?: "Überträgt neue Fotos.", "${zahl(f.fertig)} von ${dateien(f.gesamt)} sind auf dem NAS angekommen, ${zahl(f.offen)} ${if (f.offen == 1) "ist" else "sind"} noch offen.")
 }
 
-private fun ruhekopf(app: FotoApp, weg: Weg, l: Lage, mangel: Mangel?, offen: Int?, start: Starter): Kopf {
+private fun ruhekopf(weg: Weg, l: Lage, mangel: Mangel?, offen: Int?, unlesbar: Ordnerpaar?, start: Starter): Kopf {
     val alles = { start(l.bereit.map { it.id }) }
     val warten = when (offen) { null -> ""; 0 -> "Auf dem Handy ist nichts Neues."; 1 -> "1 Datei ist noch nicht gesichert. Sie liegt weiter auf dem Handy."; else -> "${zahl(offen)} Dateien sind noch nicht gesichert. Sie liegen weiter auf dem Handy." }
-    val stoerung = l.gestoert.values.minByOrNull { listOf(Ergebnis.ERSETZEN_OFFEN, Ergebnis.FEHLGESCHLAGEN, Ergebnis.UNVOLLSTAENDIG).indexOf(it.bericht.ergebnis) }
+    val stoerung = l.stoerung
     return when {
         l.konten.isEmpty() -> Kopf(Art.RUHIG, "Fotos vom Handy auf das NAS.", "Die App kopiert neue Fotos und Videos. Sie löscht nie etwas, weder auf dem Handy noch auf dem NAS.", "NAS verbinden") { weg.zu(Seite.KontoBearbeiten(null)) }
         l.paare.isEmpty() -> Kopf(Art.RUHIG, "Das NAS ist verbunden.", "Als Nächstes braucht es ein Ordnerpaar: welcher Ordner vom Handy wohin auf dem NAS soll.", "Ordnerpaar anlegen") { weg.zu(Seite.PaarBearbeiten(null)) }
         mangel?.blockiert == true -> Kopf(Art.FEHLER, mangel.titel, mangel.text, mangel.knopf, mangel.behebe)
+        unlesbar != null -> Kopf(Art.FEHLER, "Ein Ordner fehlt.", "Die App kann den Ordner ${handyText(unlesbar.handyOrdner)} auf dem Handy nicht lesen. Wurde er gelöscht oder umbenannt?", "Ordnerpaar ansehen") { weg.zu(Seite.Paar(unlesbar.id)) }
         stoerung != null -> stoerung.bericht.let { b ->
             when (b.ergebnis) {
                 Ergebnis.ERSETZEN_OFFEN -> Kopf(Art.FEHLER, "Bitte entscheiden.", "Ungewöhnlich viele Dateien haben sich auf dem Handy geändert. Die App ersetzt sie auf dem NAS erst nach deiner Zustimmung.", "Ansehen und entscheiden") { weg.zu(Seite.Paar(stoerung.paarId)) }
@@ -238,7 +241,7 @@ private val RECHTS = 92.dp
     Trenner()
     val grau = MaterialTheme.colorScheme.onSurfaceVariant
     Row(
-        Modifier.clickable(onClick = tippen).clearAndSetSemantics { contentDescription = "${z.name}, ${z.unter}, vom Handy zum NAS, ${z.rechts}"; role = Role.Button; onClick { tippen(); true } }
+        Modifier.clickable(onClick = tippen).clearAndSetSemantics { contentDescription = "${z.name}, ${z.unter}, vom Handy zum NAS, ${z.rechts}${if (z.strecke == Streckenlage.GESTOERT) ", gestört" else ""}"; role = Role.Button; onClick { tippen(); true } }
             .fillMaxWidth().heightIn(min = 50.dp).padding(RAND, 5.dp),
         Arrangement.spacedBy(10.dp), Alignment.CenterVertically,
     ) {
@@ -253,7 +256,7 @@ private val RECHTS = 92.dp
 
 @Composable private fun Unterwegs(f: Fortschritt?, l: Lage, ordner: Map<Long, List<Ordnerstand>?>, zeilen: List<Ordnerzeile>) {
     val grau = MaterialTheme.colorScheme.onSurfaceVariant
-    val fertig = l.bereit.flatMap { p -> ordner[p.id].orEmpty().map { p.id to p.zeilenname(it.name) } }.toSet().count { (id, name) -> zeilen.none { it.paar.id == id && it.name == name } }
+    val fertig = l.bereit.flatMap { p -> ordner[p.id].orEmpty().filter { it.offen == 0 }.map { p.id to p.zeilenname(it.name) } }.toSet().count { (id, name) -> zeilen.none { it.paar.id == id && it.name == name } }
     if (zeilen.isNotEmpty()) Trenner()
     Column(Modifier.padding(RAND, 12.dp), Arrangement.spacedBy(3.dp)) {
         if (f != null && f.datei.isNotEmpty()) {
@@ -265,7 +268,7 @@ private val RECHTS = 92.dp
 }
 
 @Composable private fun Fuss(weg: Weg, l: Lage, fehler: Boolean, zeilen: List<Ordnerzeile>) {
-    val stoerung = l.gestoert.values.firstOrNull()
+    val stoerung = l.stoerung
     val aktuell = zeilen.count { it.strecke == Streckenlage.AKTUELL }
     if (fehler && aktuell > 0) { Trenner(); Spacer(Modifier.padding(4.dp)); Absatz(if (aktuell == 1) "Ein anderer Ordner ist vollständig gesichert." else "Die anderen $aktuell Ordner sind vollständig gesichert.", MaterialTheme.colorScheme.onSurface); Spacer(Modifier.padding(4.dp)) }
     if (stoerung != null) {
