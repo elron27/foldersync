@@ -1,0 +1,9 @@
+<?xml version='1.0' encoding='UTF-8'?>
+<testsuite name="de.fotoabgleich.app.TexteTest" tests="5" skipped="0" failures="0" errors="0" timestamp="2027-01-02T18:18:08.876Z" hostname="vm" time="0.105">
+  <properties />
+  <testcase name="Zahlen sind deutsch gegliedert" classname="de.fotoabgleich.app.TexteTest" time="0.023" />
+  <testcase name="die Einheit steht nur bei Bedarf zweimal da" classname="de.fotoabgleich.app.TexteTest" time="0.005" />
+  <testcase name="lange Namen brechen nach dem Trennzeichen um" classname="de.fotoabgleich.app.TexteTest" time="0.025" />
+  <testcase name="die Restzeit ist nur grob" classname="de.fotoabgleich.app.TexteTest" time="0.001" />
+  <testcase name="ein Tag heisst heute, gestern oder wie im Kalender" classname="de.fotoabgleich.app.TexteTest" time="0.05" />
+  </testsuite>
