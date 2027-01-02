@@ -68,12 +68,12 @@ import java.io.File
 private val GESTOERT = setOf(Ergebnis.FEHLGESCHLAGEN, Ergebnis.UNVOLLSTAENDIG, Ergebnis.ERSETZEN_OFFEN)
 
 /** Was in einem Ordner angekommen ist. [dateien] enthält den Namen und den Ort auf dem Handy, falls das Ordnerpaar noch besteht. */
-private class Ordnerankunft(val name: String, val dateien: List<Pair<String, File?>>)
+private class Ordnerankunft(val name: String, val zumHandy: Boolean, val dateien: List<Pair<String, File?>>)
 
 private fun FotoApp.ordnerankunft(laeufe: List<Lauf>): List<Ordnerankunft> {
     val wurzel = ablage.paare().associate { it.id to File(it.handyOrdner) }
-    return ablage.angekommen(laeufe).groupBy { Triple(it.paarId, it.paarName, obersterOrdner(it.pfad)) }
-        .map { (o, d) -> Ordnerankunft(o.third.ifEmpty { o.second.ifEmpty { "Interner Speicher" } }, d.map { a: Ankunft -> a.pfad.removePrefix("${o.third}/") to wurzel[a.paarId]?.resolve(a.pfad) }) }
+    return ablage.angekommen(laeufe).groupBy { Triple(it.paarId, it.paarName, obersterOrdner(it.pfad)) to it.zumHandy }
+        .map { (wo, d) -> val (o, zumHandy) = wo; Ordnerankunft(o.third.ifEmpty { o.second.ifEmpty { "Interner Speicher" } }, zumHandy, d.map { a: Ankunft -> a.pfad.removePrefix("${o.third}/") to wurzel[a.paarId]?.resolve(a.pfad) }) }
         .sortedByDescending { it.dateien.size }
 }
 
@@ -95,7 +95,7 @@ private const val ALLE = 20_000
     Rahmen("Verlauf", weg) {
         val alle = laeufe ?: return@Rahmen
         val t = (tag ?: return@Rahmen).first()
-        if (alle.isEmpty()) { item { Aussage("Noch kein Abgleich.", "Hier steht nach dem ersten Abgleich, welche Fotos auf dem NAS angekommen sind.") }; return@Rahmen }
+        if (alle.isEmpty()) { item { Aussage("Noch kein Abgleich.", "Hier steht nach dem ersten Abgleich, welche Fotos angekommen sind.") }; return@Rahmen }
         item {
             if (t == null) Aussage("Noch nichts angekommen.", "Zuletzt geprüft: ${tagText(alle.first().bericht.beginn, jetzt)}, ${uhrzeit(alle.first().bericht.beginn)}")
             else {
@@ -132,7 +132,7 @@ private fun LazyListScope.angekommen(ordner: List<Ordnerankunft>) = items(ordner
         Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
             if (!eng) Text(o.name, Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
             Row(Modifier.semantics(mergeDescendants = true) { }, Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
-                Text("Handy", style = MaterialTheme.typography.labelMedium); Zeichen(Symbol.PFEIL, "nach", 18.dp, farben.akzent); Text("NAS", style = MaterialTheme.typography.labelMedium)
+                Text(if (o.zumHandy) "NAS" else "Handy", style = MaterialTheme.typography.labelMedium); Zeichen(Symbol.PFEIL, "nach", 18.dp, farben.akzent); Text(if (o.zumHandy) "Handy" else "NAS", style = MaterialTheme.typography.labelMedium)
             }
             Text(dateien(o.dateien.size), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
@@ -169,7 +169,7 @@ private val BILDER = Dispatchers.IO.limitedParallelism(3)
     val b = l.bericht
     val was = when {
         b.ergebnis == Ergebnis.LAEUFT -> "läuft gerade"
-        b.dateien > 0 -> "${zahl(b.dateien)} zum NAS"
+        b.dateien > 0 -> listOfNotNull("${zahl(b.hochgeladen)} zum NAS".takeIf { b.hochgeladen > 0 }, "${zahl(b.geholt)} zum Handy".takeIf { b.geholt > 0 }).joinToString(", ")
         b.ergebnis == Ergebnis.ERFOLGREICH -> "nichts Neues"
         else -> null
     }
@@ -195,8 +195,8 @@ private val BILDER = Dispatchers.IO.limitedParallelism(3)
         }
         angekommen(geladen!!.first()!!.second)
         for ((art, titel) in listOf(
-            Meldungsart.FEHLER to "Fehler", Meldungsart.UEBERSPRUNGEN to "Übersprungen", Meldungsart.BELEGT to "Name auf dem NAS schon vergeben",
-            Meldungsart.ERSETZT to "Ersetzt, bisherige Fassung aufbewahrt", Meldungsart.AM_NAS_GEAENDERT to "Auf dem NAS verändert",
+            Meldungsart.FEHLER to "Fehler", Meldungsart.UEBERSPRUNGEN to "Übersprungen", Meldungsart.BELEGT to "Name schon vergeben", Meldungsart.KONFLIKT to "Auf beiden Seiten geändert",
+            Meldungsart.ERSETZT to "Auf dem NAS ersetzt, bisherige Fassung aufbewahrt", Meldungsart.HANDY_ERSETZT to "Auf dem Handy ersetzt, bisherige Fassung aufbewahrt", Meldungsart.AM_NAS_GEAENDERT to "Auf dem NAS verändert",
         )) {
             val m = b.meldungen.filter { it.art == art }
             if (m.isEmpty()) continue
@@ -213,7 +213,7 @@ private val BILDER = Dispatchers.IO.limitedParallelism(3)
             if (b.dateien > 0 && b.uebertragenMs > 0) item { Zeile("Davon Übertragen", "samt Kontrolle der Kopien", dauer(b.uebertragenMs)) }
             b.mbProSekunde?.takeIf { b.uebertragenMs > 0 }?.let { t -> item { Zeile("Geschwindigkeit", null, tempo(t)) } }
             item { Zeile("Übertragen", null, if (b.dateien == 0) "0 Dateien" else "${dateien(b.dateien)}, ${menge(b.bytes)}") }
-            if (b.uebernommen > 0) item { Zeile("Übernommen", "lagen schon gleich auf dem NAS", zahl(b.uebernommen)) }
+            if (b.uebernommen > 0) item { Zeile("Übernommen", "lagen schon gleich auf beiden Seiten", zahl(b.uebernommen)) }
         }
     }
 }

@@ -9,7 +9,9 @@ import de.fotoabgleich.kern.Ergebnis
 import de.fotoabgleich.kern.Fehler
 import de.fotoabgleich.kern.Fehlerart
 import de.fotoabgleich.kern.Fortschritt
+import de.fotoabgleich.kern.Handyablage
 import de.fotoabgleich.kern.Meldung
+import de.fotoabgleich.kern.Namen
 import de.fotoabgleich.kern.Ordnerstand
 import de.fotoabgleich.kern.Phase
 import de.fotoabgleich.kern.Quelle
@@ -47,6 +49,9 @@ class Laeufer(private val app: FotoApp) {
     @Volatile private var alleAbbrechen = 0
 
     internal var quelleFuer: (File) -> Quelle = { HandyQuelle(app, it) }
+    internal var ablageFuer: (File) -> Handyablage = { HandyAblage(app, it) }
+    /** Nur wer etwas vom NAS holt, darf auf dem Handy schreiben. */
+    private fun Ordnerpaar.handyablage() = if (richtung.runter) ablageFuer(File(handyOrdner)) else null
     internal var netz = Netzwerk(app)
     internal var verbindung: (Zugang, String, Network) -> Verbindungsart = { z, ordner, n -> SmbArt(z, ordner, netz.oeffne(n)) }
     internal var takt = Takt()
@@ -87,7 +92,7 @@ class Laeufer(private val app: FotoApp) {
             val mitschrift = Mitschrift(lauf)
             val b = try {
                 val art = artFuer(paar.kontoId, paar.nasOrdner, n)
-                Abgleich(paar.fuerKern(), quelleFuer(File(paar.handyOrdner)), art, app.ablage.gedaechtnis(id), takt, uhr, stopp, { f -> _aktiv.update { it + (id to f) }; mitschrift.schreibe() }, mitschrift::merke).laufe(voll)
+                Abgleich(paar.fuerKern(), quelleFuer(File(paar.handyOrdner)), art, app.ablage.gedaechtnis(id), takt, uhr, stopp, { f -> _aktiv.update { it + (id to f) }; mitschrift.schreibe() }, mitschrift::merke, paar.handyablage()).laufe(voll)
             } catch (x: Fehler) { Bericht(beginn, false, Ergebnis.FEHLGESCHLAGEN, fehlerart = x.art, text = x.message!!) }
             val unterbrochen = b.ergebnis == Ergebnis.ABGEBROCHEN && !vomNutzer()
             val bericht = if (b.ergebnis != Ergebnis.ABGEBROCHEN) b else b.copy(text = if (unterbrochen) Ablage.TEXT_UNTERBROCHEN else "Vom Nutzer abgebrochen")
@@ -152,8 +157,22 @@ class Laeufer(private val app: FotoApp) {
         return app.ablage.speichere(p, uhr())
     }
 
+    /** Speichert Änderungen an einem vorhandenen Ordnerpaar. */
+    fun aendere(p: Ordnerpaar): Long {
+        val alt = app.ablage.paar(p.id)
+        val id = app.ablage.speichere(p, uhr())
+        // Holt das Ordnerpaar nichts mehr, räumt auch kein Abgleich mehr Reste eines Abbruchs weg.
+        if (alt != null && alt.richtung.runter && !p.richtung.runter && synchronized(belegt) { id !in belegt }) {
+            ablageFuer(File(p.handyOrdner)).run { dateinamen(Namen.TEILE).filter(Namen::istTeil).forEach(::entferneTeil) }
+        }
+        return id
+    }
+
+    /** Was nach dem Holen auf dem Handy noch frei wäre, ohne die Reserve. Negativ heißt: Es passt nicht alles. */
+    fun platzNach(p: Ordnerpaar, bytes: Long): Long = ablageFuer(File(p.handyOrdner)).freierPlatz() - takt.reserveHandy - bytes
+
     fun vorschau(p: Ordnerpaar, stopp: () -> Boolean): Vorschau = try {
-        Abgleich(p.fuerKern(), quelleFuer(File(p.handyOrdner)), artFuer(p.kontoId, p.nasOrdner, netz.wlan()), app.ablage.gedaechtnis(p.id), takt, uhr, stopp).vorschau()
+        Abgleich(p.fuerKern(), quelleFuer(File(p.handyOrdner)), artFuer(p.kontoId, p.nasOrdner, netz.wlan()), app.ablage.gedaechtnis(p.id), takt, uhr, stopp, handyablage = p.handyablage()).vorschau()
     } catch (_: Abgebrochen) { Vorschau(emptyList(), emptyList(), emptyList(), 0) }
 
     /**
@@ -173,13 +192,13 @@ class Laeufer(private val app: FotoApp) {
         }
     }
 
-    /** Wie viele Dateien auf dem Handy noch nicht abgeglichen sind. null, wenn das Handy den Ordner nicht hergibt. */
+    /** Wie viele Dateien auf dem Handy noch nicht auf dem NAS sind. null, wenn das Handy den Ordner nicht hergibt. */
     fun offen(p: Ordnerpaar): Int? = ordner(p)?.sumOf { it.offen }
     /** Der Stand je Ordner der obersten Ebene, nur aus dem, was das Handy weiß. null, wenn das Handy den Ordner nicht hergibt. */
     fun ordner(p: Ordnerpaar): List<Ordnerstand>? {
         val q = quelleFuer(File(p.handyOrdner))
         if (q.hindernis() != null) return null
-        return ordnerstaende(q.liste { false }, p.filter, app.ablage.gedaechtnis(p.id).staende())
+        return ordnerstaende(q.liste { false }, p.filter, app.ablage.gedaechtnis(p.id).staende(), p.richtung)
     }
 
     companion object {

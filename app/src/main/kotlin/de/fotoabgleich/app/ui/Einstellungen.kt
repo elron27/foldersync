@@ -44,7 +44,7 @@ import de.fotoabgleich.app.SafOrdner
     Rahmen("Einstellungen", weg) {
         if (konten?.isNotEmpty() == true) {
             abschnitt("Ordnerpaare")
-            items(paare.orEmpty(), { "paar${it.id}" }) { p -> Zeile(p.titel, "${handyText(p.handyOrdner)} nach ${nasText(konten?.firstOrNull { it.id == p.kontoId }, p.nasOrdner)}, ${p.zeitplan.text()}", tippen = { weg.zu(Seite.Paar(p.id)) }) }
+            items(paare.orEmpty(), { "paar${it.id}" }) { p -> Zeile(p.titel, "${wegText(p, konten?.firstOrNull { it.id == p.kontoId })}, ${p.zeitplan.text()}", tippen = { weg.zu(Seite.Paar(p.id)) }) }
             item { Knoepfe { Nebenknopf("Ordnerpaar hinzufügen") { weg.zu(Seite.PaarBearbeiten(null)) } } }
         }
         abschnitt("NAS-Konten")

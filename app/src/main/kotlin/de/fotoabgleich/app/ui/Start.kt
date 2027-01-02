@@ -57,6 +57,7 @@ import de.fotoabgleich.app.Lauf
 import de.fotoabgleich.app.Ordnerpaar
 import de.fotoabgleich.app.dateien
 import de.fotoabgleich.app.geschafft
+import de.fotoabgleich.app.gross
 import de.fotoabgleich.app.menge
 import de.fotoabgleich.app.restzeit
 import de.fotoabgleich.app.tagText
@@ -67,9 +68,13 @@ import de.fotoabgleich.kern.Fehlerart
 import de.fotoabgleich.kern.Fortschritt
 import de.fotoabgleich.kern.Ordnerstand
 import de.fotoabgleich.kern.Phase
+import de.fotoabgleich.kern.obersterOrdner
 
 /** Was die Startseite aus der Datenbank braucht. */
-private class Lage(val paare: List<Ordnerpaar>, val konten: List<Konto>, val letzte: Map<Long, Lauf>) {
+private class Lage(val paare: List<Ordnerpaar>, val konten: List<Konto>, val letzte: Map<Long, Lauf>,
+    /** Je gestörtem Ordnerpaar, das vom NAS holt: die Ordner mit offenen Dateien. Was auf dem NAS wartet, weiß nur der letzte Lauf. */
+    val offeneOrdner: Map<Long, Set<String>> = emptyMap(),
+) {
     val bereit = paare.filter { it.bestaetigt }
     val gestoert = bereit.mapNotNull { letzte[it.id] }.filter { it.bericht.ergebnis in setOf(Ergebnis.FEHLGESCHLAGEN, Ergebnis.UNVOLLSTAENDIG, Ergebnis.ERSETZEN_OFFEN) }.associateBy { it.paarId }
     /** Die Störung, von der die Startseite spricht: zuerst, was eine Entscheidung braucht. */
@@ -80,15 +85,17 @@ private enum class Art { RUHIG, LAEUFT, FEHLER }
 /** Die Aussage im Farbfeld. Die Farbe wiederholt nur, was der Text sagt. */
 private class Kopf(val art: Art, val titel: String, val text: String, val knopf: String? = null, val tun: () -> Unit = {})
 
-/** Eine Zeile je Ordner. Die Zahlen gelten für die Richtung vom Handy zum NAS. */
-private class Ordnerzeile(val paar: Ordnerpaar, val name: String, val unter: String, val strecke: Streckenlage, val anteil: Float, val rechts: String, val betont: Boolean, val offen: Int)
+/** Eine Zeile je Ordner. [holt] heißt: Gemeint sind Dateien, die vom NAS aufs Handy kommen. */
+private class Ordnerzeile(val paar: Ordnerpaar, val name: String, val unter: String, val strecke: Streckenlage, val anteil: Float, val rechts: String, val betont: Boolean, val offen: Int, val holt: Boolean = !paar.richtung.hoch)
 
 /** So viele Ordner stehen auf der Startseite, der Rest erst auf Wunsch. */
 private const val KURZ = 7
 
 @Composable fun StartSeite(app: FotoApp, weg: Weg) {
     val aktiv by app.laeufer.aktiv.collectAsState()
-    val geladen by app.lade(weg.besuch) { a -> a.ablage.paare().let { p -> Lage(p, a.ablage.konten(), p.mapNotNull { a.ablage.letzterLauf(it.id) }.associateBy { it.paarId }) } }
+    val geladen by app.lade(weg.besuch) { a -> a.ablage.paare().let { p -> p.mapNotNull { a.ablage.letzterLauf(it.id) }.associateBy { it.paarId }.let { letzte ->
+        Lage(p, a.ablage.konten(), letzte, p.filter { it.richtung.runter }.mapNotNull { letzte[it.id] }.filter { it.bericht.ergebnis in MIT_LISTE }.associate { l -> l.paarId to a.ablage.lauf(l.id)?.bericht?.meldungen.orEmpty().filter { it.art.offen }.map { obersterOrdner(it.pfad) }.toSet() })
+    } } }
     // Das Auflisten dauert bei vielen Fotos einen Moment, deshalb steht die Aussage schon vorher da.
     val ordner by app.lade(weg.besuch, aktiv.keys) { a -> a.ablage.paare().associate { it.id to a.laeufer.ordner(it) } }
     val start = rememberStart(app)
@@ -98,7 +105,7 @@ private const val KURZ = 7
     val laeuft = aktiv.isNotEmpty()
     val f = aktiv.values.firstOrNull { it != null }
     val offen = ordner?.filterKeys { id -> l.bereit.any { it.id == id } }?.values?.sumOf { o -> o.orEmpty().sumOf { it.offen } }
-    val kopf = if (laeuft) laufkopf(f) else ruhekopf(weg, l, mangel, offen, ordner?.let { o -> l.bereit.firstOrNull { it.id in o && o[it.id] == null } }, start)
+    val kopf = if (laeuft) laufkopf(f, l.paare.none { it.id in aktiv && it.richtung.runter }) else ruhekopf(weg, l, mangel, offen, ordner?.let { o -> l.bereit.firstOrNull { it.id in o && o[it.id] == null } }, start)
     val zeilen = if (laeuft) laufzeilen(l, aktiv, ordner.orEmpty()) else ordner?.let { ruhezeilen(l, it) }.orEmpty()
     val fehler = kopf.art == Art.FEHLER && zeilen.any { it.strecke == Streckenlage.GESTOERT }
     val sichtbar = when { fehler -> zeilen.filter { it.strecke != Streckenlage.AKTUELL }; else -> zeilen }
@@ -130,26 +137,29 @@ private const val KURZ = 7
     }
 }
 
-private fun laufkopf(f: Fortschritt?) = when (f?.phase) {
+private fun laufkopf(f: Fortschritt?, nurZumNas: Boolean) = when (f?.phase) {
     null -> Kopf(Art.LAEUFT, "Gleich geht es los.", "Der Abgleich wartet auf einen anderen.")
     Phase.VERBINDEN -> Kopf(Art.LAEUFT, "Verbindet mit dem NAS.", "")
     Phase.PRUEFEN -> Kopf(Art.LAEUFT, "Sucht neue Fotos.", if (f.gesamt == 0) "Die App vergleicht Handy und NAS." else "${zahl(f.fertig)} von ${zahl(f.gesamt)} Dateien sind verglichen.")
-    Phase.UEBERTRAGEN -> Kopf(Art.LAEUFT, f.restMs?.let(::restzeit) ?: "Überträgt neue Fotos.", "${zahl(f.fertig)} von ${dateien(f.gesamt)} sind auf dem NAS angekommen, ${zahl(f.offen)} ${if (f.offen == 1) "ist" else "sind"} noch offen.")
+    Phase.UEBERTRAGEN -> Kopf(Art.LAEUFT, f.restMs?.let(::restzeit) ?: "Überträgt neue Fotos.", "${zahl(f.fertig)} von ${dateien(f.gesamt)} sind ${if (nurZumNas) "auf dem NAS " else ""}angekommen, ${zahl(f.offen)} ${if (f.offen == 1) "ist" else "sind"} noch offen.")
 }
 
 private fun ruhekopf(weg: Weg, l: Lage, mangel: Mangel?, offen: Int?, unlesbar: Ordnerpaar?, start: Starter): Kopf {
     val alles = { start(l.bereit.map { it.id }) }
-    val warten = when (offen) { null -> ""; 0 -> "Auf dem Handy ist nichts Neues."; 1 -> "1 Datei ist noch nicht gesichert. Sie liegt weiter auf dem Handy."; else -> "${zahl(offen)} Dateien sind noch nicht gesichert. Sie liegen weiter auf dem Handy." }
+    // Ordnerpaare, die nur vom NAS holen, sichern nichts.
+    val sichert = l.bereit.any { it.richtung.hoch }; val holt = l.bereit.any { it.richtung.runter }
+    val warten = if (!sichert) "" else when (offen) { null -> ""; 0 -> "Auf dem Handy ist nichts Neues."; 1 -> "1 Datei ist noch nicht gesichert. Sie liegt weiter auf dem Handy."; else -> "${zahl(offen)} Dateien sind noch nicht gesichert. Sie liegen weiter auf dem Handy." }
     val stoerung = l.stoerung
     return when {
-        l.konten.isEmpty() -> Kopf(Art.RUHIG, "Fotos vom Handy auf das NAS.", "Die App kopiert neue Fotos und Videos. Sie löscht nie etwas, weder auf dem Handy noch auf dem NAS.", "NAS verbinden") { weg.zu(Seite.KontoBearbeiten(null)) }
-        l.paare.isEmpty() -> Kopf(Art.RUHIG, "Das NAS ist verbunden.", "Als Nächstes braucht es ein Ordnerpaar: welcher Ordner vom Handy wohin auf dem NAS soll.", "Ordnerpaar anlegen") { weg.zu(Seite.PaarBearbeiten(null)) }
+        l.konten.isEmpty() -> Kopf(Art.RUHIG, "Fotos vom Handy auf das NAS.", "Die App kopiert neue Fotos und Videos, auf Wunsch auch vom NAS aufs Handy. Sie löscht nie etwas, weder hier noch dort.", "NAS verbinden") { weg.zu(Seite.KontoBearbeiten(null)) }
+        l.paare.isEmpty() -> Kopf(Art.RUHIG, "Das NAS ist verbunden.", "Als Nächstes braucht es ein Ordnerpaar: welcher Ordner auf dem Handy zu welchem auf dem NAS gehört.", "Ordnerpaar anlegen") { weg.zu(Seite.PaarBearbeiten(null)) }
         mangel?.blockiert == true -> Kopf(Art.FEHLER, mangel.titel, mangel.text, mangel.knopf, mangel.behebe)
         unlesbar != null -> Kopf(Art.FEHLER, "Ein Ordner fehlt.", "Die App kann den Ordner ${handyText(unlesbar.handyOrdner)} auf dem Handy nicht lesen. Wurde er gelöscht oder umbenannt?", "Ordnerpaar ansehen") { weg.zu(Seite.Paar(unlesbar.id)) }
         stoerung != null -> stoerung.bericht.let { b ->
             when (b.ergebnis) {
-                Ergebnis.ERSETZEN_OFFEN -> Kopf(Art.FEHLER, "Bitte entscheiden.", "Ungewöhnlich viele Dateien haben sich auf dem Handy geändert. Die App ersetzt sie auf dem NAS erst nach deiner Zustimmung.", "Ansehen und entscheiden") { weg.zu(Seite.Paar(stoerung.paarId)) }
-                Ergebnis.UNVOLLSTAENDIG -> Kopf(Art.FEHLER, "Nicht alles ist gesichert.", "$warten Den Grund nennt der Verlauf.".trim(), "Noch einmal versuchen", alles)
+                Ergebnis.ERSETZEN_OFFEN -> Kopf(Art.FEHLER, "Bitte entscheiden.", if (l.paare.any { it.id == stoerung.paarId && it.richtung.runter }) "Ungewöhnlich viele Dateien haben sich geändert. Die App ersetzt die bisherigen Fassungen erst nach deiner Zustimmung."
+                    else "Ungewöhnlich viele Dateien haben sich auf dem Handy geändert. Die App ersetzt sie auf dem NAS erst nach deiner Zustimmung.", "Ansehen und entscheiden") { weg.zu(Seite.Paar(stoerung.paarId)) }
+                Ergebnis.UNVOLLSTAENDIG -> Kopf(Art.FEHLER, if (holt) "Nicht alles ist abgeglichen." else "Nicht alles ist gesichert.", "$warten Den Grund nennt der Verlauf.".trim(), "Noch einmal versuchen", alles)
                 else -> Kopf(Art.FEHLER, if (b.fehlerart == Fehlerart.NICHT_ERREICHBAR) "Das NAS antwortet nicht." else b.text.substringBefore(". ").substringBefore(" (").trimEnd('.') + ".", warten + if (b.fehlerart == Fehlerart.NICHT_ERREICHBAR) " Ist das NAS eingeschaltet?" else "", "Noch einmal versuchen", alles)
             }
         }
@@ -157,10 +167,11 @@ private fun ruhekopf(weg: Weg, l: Lage, mangel: Mangel?, offen: Int?, unlesbar: 
         else -> {
             val zeiten = l.bereit.map { it.zuletztVollstaendig }
             val jetzt = System.currentTimeMillis()
-            val titel = when { zeiten.all { it == null } -> "Noch nicht gesichert."; null in zeiten -> "Noch nicht alles gesichert."; else -> zeiten.minOf { it!! }.let { "Gesichert bis ${tagText(it, jetzt)}, ${uhrzeit(it)}." } }
+            val fertig = if (sichert) "gesichert" else "abgeglichen"
+            val titel = when { zeiten.all { it == null } -> "Noch nicht $fertig."; null in zeiten -> "Noch nicht alles $fertig."; else -> zeiten.minOf { it!! }.let { "${gross(fertig)} bis ${tagText(it, jetzt)}, ${uhrzeit(it)}." } }
             val plan = l.bereit.map { it.zeitplan }.distinct()
             val wann = when { plan == listOf(null) -> "Der Abgleich startet nur von Hand."; plan.size == 1 -> "Der Abgleich läuft ${plan.single().text()}."; else -> "" }
-            val text = when (offen) { null -> wann; 0 -> "Auf dem Handy ist nichts Neues. $wann"; else -> "${dateien(offen)} ${if (offen == 1) "wartet" else "warten"}. $wann" }.trim()
+            val text = when { offen == null || !sichert -> wann; offen == 0 -> "Auf dem Handy ist nichts Neues. $wann";  else -> "${dateien(offen)} ${if (offen == 1) "wartet" else "warten"}. $wann" }.trim()
             val abgebrochen = l.bereit.any { l.letzte[it.id]?.bericht?.ergebnis == Ergebnis.ABGEBROCHEN }
             Kopf(Art.RUHIG, titel, (if (abgebrochen) "Der letzte Abgleich wurde abgebrochen. " else "") + text, "Jetzt abgleichen", alles)
         }
@@ -174,19 +185,24 @@ private fun ruhezeilen(l: Lage, ordner: Map<Long, List<Ordnerstand>?>): List<Ord
     when {
         !p.bestaetigt -> listOf(Ordnerzeile(p, p.titel, o?.let { s -> dateien(s.sumOf { it.gesamt }) } ?: "", Streckenlage.WARTET, 0f, "Vorschau", true, Int.MAX_VALUE))
         o == null -> listOf(Ordnerzeile(p, p.titel, "nicht lesbar", Streckenlage.GESTOERT, 0f, "gestört", true, Int.MAX_VALUE))
-        else -> o.ifEmpty { listOf(Ordnerstand("", 0, 0)) }.map { s ->
-            if (s.offen == 0) Ordnerzeile(p, p.zeilenname(s.name), dateien(s.gesamt), Streckenlage.AKTUELL, 1f, "aktuell", false, 0)
+        else -> (o + l.offeneOrdner[p.id].orEmpty().filter { n -> o.none { it.name == n } }.map { Ordnerstand(it, 0, 0) }).ifEmpty { listOf(Ordnerstand("", 0, 0)) }.map { s ->
+            val name = p.zeilenname(s.name)
+            if (s.offen == 0 && s.name in l.offeneOrdner[p.id].orEmpty()) Ordnerzeile(p, name, dateien(s.gesamt), Streckenlage.GESTOERT, 0f, "nicht fertig", true, 1)
+            // Das Handy weiß nicht, was auf dem NAS neu ist. Ohne gelungenen Abgleich wäre „aktuell“ nur geraten.
+            else if (s.offen == 0 && p.richtung.runter && l.letzte[p.id]?.bericht?.ergebnis.let { it == null || it == Ergebnis.FEHLGESCHLAGEN || it == Ergebnis.ABGEBROCHEN }) Ordnerzeile(p, name, dateien(s.gesamt), Streckenlage.WARTET, 0f, "nicht geprüft", false, 0)
+            else if (s.offen == 0) Ordnerzeile(p, p.zeilenname(s.name), dateien(s.gesamt), Streckenlage.AKTUELL, 1f, "aktuell", false, 0)
             else Ordnerzeile(p, p.zeilenname(s.name), dateien(s.gesamt), if (p.id in l.gestoert) Streckenlage.GESTOERT else Streckenlage.UNTERWEGS, 0.5f, "${zahl(s.offen)} zum NAS", true, s.offen)
         }
     }
 }.sortiert()
+private val MIT_LISTE = setOf(Ergebnis.UNVOLLSTAENDIG, Ergebnis.ERSETZEN_OFFEN)
 private fun List<Ordnerzeile>.sortiert() = sortedWith(compareByDescending<Ordnerzeile> { it.offen }.thenBy(String.CASE_INSENSITIVE_ORDER) { it.name })
 
 private fun laufzeilen(l: Lage, aktiv: Map<Long, Fortschritt?>, ordner: Map<Long, List<Ordnerstand>?>): List<Ordnerzeile> = l.paare.filter { it.id in aktiv }.flatMap { p ->
     val f = aktiv[p.id]
     if (f != null && f.phase == Phase.UEBERTRAGEN) f.ordner.map { s ->
-        val (strecke, rechts) = when { s.offen == 0 -> Streckenlage.AKTUELL to "fertig"; s.fertig > 0 || s.name == de.fotoabgleich.kern.obersterOrdner(f.datei) && f.datei.isNotEmpty() -> Streckenlage.UNTERWEGS to "läuft"; else -> Streckenlage.WARTET to "wartet" }
-        Ordnerzeile(p, p.zeilenname(s.name), "${zahl(s.fertig)} von ${dateien(s.gesamt)}", strecke, s.fertig.toFloat() / s.gesamt, rechts, rechts == "läuft", s.gesamt)
+        val (strecke, rechts) = when { s.offen + s.holen == 0 -> Streckenlage.AKTUELL to "fertig"; s.fertig > 0 || s.name == obersterOrdner(f.datei) && f.datei.isNotEmpty() -> Streckenlage.UNTERWEGS to "läuft"; else -> Streckenlage.WARTET to "wartet" }
+        Ordnerzeile(p, p.zeilenname(s.name), "${zahl(s.fertig)} von ${dateien(s.gesamt)}", strecke, s.fertig.toFloat() / s.gesamt, rechts, rechts == "läuft", s.gesamt, holt = s.offen == 0 && p.richtung.runter)
     }.sortiert()
     else ordner[p.id].orEmpty().filter { it.offen > 0 }.map { Ordnerzeile(p, p.zeilenname(it.name), dateien(it.offen), Streckenlage.WARTET, 0f, "wartet", false, it.offen) }.sortiert()
 }
@@ -241,7 +257,7 @@ private val RECHTS = 92.dp
     Trenner()
     val grau = MaterialTheme.colorScheme.onSurfaceVariant
     Row(
-        Modifier.clickable(onClick = tippen).clearAndSetSemantics { contentDescription = "${z.name}, ${z.unter}, vom Handy zum NAS, ${z.rechts}${if (z.strecke == Streckenlage.GESTOERT) ", gestört" else ""}"; role = Role.Button; onClick { tippen(); true } }
+        Modifier.clickable(onClick = tippen).clearAndSetSemantics { contentDescription = "${z.name}, ${z.unter}, ${z.paar.richtung.klein()}, ${z.rechts}${if (z.strecke == Streckenlage.GESTOERT) ", gestört" else ""}"; role = Role.Button; onClick { tippen(); true } }
             .fillMaxWidth().heightIn(min = 50.dp).padding(RAND, 5.dp),
         Arrangement.spacedBy(10.dp), Alignment.CenterVertically,
     ) {
@@ -250,7 +266,8 @@ private val RECHTS = 92.dp
             if (z.unter.isNotEmpty()) Text(z.unter, style = MaterialTheme.typography.labelSmall, color = grau)
         }
         val rechts = @Composable { Text(z.rechts, Modifier.width(if (eng) STRECKE else RECHTS), style = if (z.betont) MaterialTheme.typography.titleSmall.copy(fontSize = MaterialTheme.typography.labelSmall.fontSize) else MaterialTheme.typography.labelSmall, textAlign = TextAlign.End, color = if (z.strecke == Streckenlage.GESTOERT) farben.warnung else if (z.betont) farben.akzent else grau) }
-        if (eng) Column(verticalArrangement = Arrangement.spacedBy(2.dp)) { Strecke(z.strecke, z.anteil); rechts() } else { Strecke(z.strecke, z.anteil); rechts() }
+        val strecke = @Composable { Strecke(z.strecke, z.anteil, z.paar.richtung, z.holt) }
+        if (eng) Column(verticalArrangement = Arrangement.spacedBy(2.dp)) { strecke(); rechts() } else { strecke(); rechts() }
     }
 }
 
@@ -270,12 +287,12 @@ private val RECHTS = 92.dp
 @Composable private fun Fuss(weg: Weg, l: Lage, fehler: Boolean, zeilen: List<Ordnerzeile>) {
     val stoerung = l.stoerung
     val aktuell = zeilen.count { it.strecke == Streckenlage.AKTUELL }
-    if (fehler && aktuell > 0) { Trenner(); Spacer(Modifier.padding(4.dp)); Absatz(if (aktuell == 1) "Ein anderer Ordner ist vollständig gesichert." else "Die anderen $aktuell Ordner sind vollständig gesichert.", MaterialTheme.colorScheme.onSurface); Spacer(Modifier.padding(4.dp)) }
+    if (fehler && aktuell > 0) { Trenner(); Spacer(Modifier.padding(4.dp)); Absatz(if (aktuell == 1) "Ein anderer Ordner ist aktuell." else "Die anderen $aktuell Ordner sind aktuell.", MaterialTheme.colorScheme.onSurface); Spacer(Modifier.padding(4.dp)) }
     if (stoerung != null) {
         if (stoerung.bericht.fehlerart in VERBINDUNG) l.paare.first { it.id == stoerung.paarId }.let { p -> Verweis("Verbindung prüfen") { weg.zu(Seite.KontoBearbeiten(p.kontoId)) } }
         else Verweis("Grund ansehen") { weg.zu(Seite.LaufDetail(stoerung.id)) }
     }
-    Verweis("Verlauf: was gesichert wurde") { weg.zu(Seite.Protokoll(null)) }
+    Verweis(if (l.bereit.any { it.richtung.runter }) "Verlauf: was übertragen wurde" else "Verlauf: was gesichert wurde") { weg.zu(Seite.Protokoll(null)) }
     Trenner()
     if (stoerung != null && l.paare.any { it.id == stoerung.paarId && it.zeitplan != null }) { Spacer(Modifier.padding(4.dp)); Absatz("Die App versucht es nach Zeitplan von selbst erneut.") }
     Spacer(Modifier.padding(12.dp))

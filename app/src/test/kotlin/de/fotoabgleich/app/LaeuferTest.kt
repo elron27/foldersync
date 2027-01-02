@@ -12,6 +12,7 @@ import de.fotoabgleich.kern.Fehlerart
 import de.fotoabgleich.kern.Meldung
 import de.fotoabgleich.kern.Meldungsart
 import de.fotoabgleich.kern.Fortschritt
+import de.fotoabgleich.kern.Richtung
 import de.fotoabgleich.kern.Zeitplan
 import org.junit.Test
 import org.robolectric.Shadows.shadowOf
@@ -80,6 +81,31 @@ class LaeuferTest : AppTest() {
         zielHuelle = { z -> object : de.fotoabgleich.kern.Ziel by z { override fun teildatei(name: String, fortsetzen: Boolean, voraus: Int): de.fotoabgleich.kern.Teildatei { Thread.sleep(600); if (++n == 4) mittendrin = app.ablage.angekommen(app.ablage.laeufe(a)).size; return z.teildatei(name, fortsetzen, voraus) } } }
         vonHand(a); assertTrue(mittendrin in 1..3, "$mittendrin"); assertEquals(4, letzter(a)!!.dateien); assertEquals(listOf("0.jpg", "1.jpg", "2.jpg", "3.jpg"), app.ablage.angekommen(app.ablage.laeufe(a)).map { it.pfad }.sorted())
     }
+    private fun amHandy(name: String) = handy(name).walk().filter { it.isFile }.map { it.relativeTo(handy(name)).path }.sorted().toList()
+    private fun aufsNas(pfad: String, text: String = pfad) = java.io.File(nas, pfad).apply { parentFile!!.mkdirs(); writeText(text); setLastModified(1_700_000_000_000) }
+    @Test fun `in beide Richtungen kommt auf beiden Seiten alles an und steht im Protokoll`() {
+        val a = paar("A") { it.copy(richtung = Richtung.BEIDE) }; foto("A", "h.jpg"); aufsNas("A/Wandern/n.jpg")
+        assertEquals(listOf(1, 1), app.laeufer.vorschau(app.ablage.paar(a)!!) { false }.let { listOf(it.uebertragen.size, it.holen.size) }); assertEquals(listOf("h.jpg"), amHandy("A"))
+        vonHand(a); val b = letzter(a)!!; assertEquals(listOf<Any>(Ergebnis.ERFOLGREICH, 1, 1), listOf<Any>(b.ergebnis, b.hochgeladen, b.geholt))
+        assertEquals(listOf("Wandern/n.jpg", "h.jpg"), amHandy("A")); assertEquals(listOf("Wandern/n.jpg", "h.jpg"), amNas("A"))
+        assertEquals(setOf("h.jpg" to false, "Wandern/n.jpg" to true), app.ablage.angekommen(listOf(app.ablage.letzterLauf(a)!!)).map { it.pfad to it.zumHandy }.toSet())
+        // Was auf dem Handy gelöscht wird, kommt nicht wieder, und auf dem NAS bleibt es liegen.
+        java.io.File(handy("A"), "Wandern/n.jpg").delete(); jetzt += 1000; vonHand(a); assertEquals(0, letzter(a)!!.dateien); assertEquals(listOf("h.jpg"), amHandy("A")); assertEquals(2, amNas("A").size)
+    }
+    @Test fun `vom NAS zum Handy bleibt das NAS unveraendert`() {
+        val a = paar("A") { it.copy(richtung = Richtung.ZUM_HANDY) }; foto("A", "h.jpg"); aufsNas("A/n.jpg"); vonHand(a)
+        assertEquals(listOf("h.jpg", "n.jpg"), amHandy("A")); assertEquals(listOf("n.jpg"), amNas("A")); assertEquals(0, app.laeufer.offen(app.ablage.paar(a)!!))
+    }
+    @Test fun `vom Handy zum NAS wird auf dem Handy nichts angelegt`() {
+        val a = paar("A"); foto("A", "h.jpg"); aufsNas("A/n.jpg"); app.laeufer.ablageFuer = { error("Zugriff auf das Handy") }; vonHand(a)
+        assertEquals(Ergebnis.ERFOLGREICH, letzter(a)!!.ergebnis); assertEquals(listOf("h.jpg"), amHandy("A"))
+    }
+    @Test fun `wer nicht mehr vom NAS holt, behaelt keine Reste`() {
+        val a = paar("A") { it.copy(richtung = Richtung.BEIDE) }; val ablage = de.fotoabgleich.kern.OrdnerAblage(handy("A")); ablage.ordnerAnlegen(de.fotoabgleich.kern.Namen.TEILE)
+        val teil = java.io.File(handy("A"), "${de.fotoabgleich.kern.Namen.TEILE}/${de.fotoabgleich.kern.Namen.teilName("n.jpg")}").apply { writeText("halb") }; val fremd = java.io.File(teil.parentFile, "notiz.txt").apply { writeText("x") }
+        app.laeufer.aendere(app.ablage.paar(a)!!.copy(richtung = Richtung.ZUM_NAS)); assertEquals(listOf(false, true), listOf(teil.exists(), fremd.exists()))
+    }
+
     @Test fun SR_ed76c4_AK_kx8c_Abbrechen_beendet_den_Lauf_und_steht_im_Protokoll() {
         foto("A", "a.jpg"); val a = paar("A")
         angehalten(listOf(a)) { app.laeufer.brichAb(a) }

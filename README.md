@@ -1,6 +1,6 @@
 # Fotoabgleich
 
-Werbefreie Android-App, die neue Fotos und Videos vom Handy auf ein NAS kopiert. Sie löscht nie etwas, weder auf dem Handy noch auf dem NAS.
+Werbefreie Android-App, die neue Fotos und Videos zwischen Handy und NAS kopiert: vom Handy zum NAS, vom NAS zum Handy oder in beide Richtungen. Sie löscht nie etwas, weder auf dem Handy noch auf dem NAS.
 
 ## Aufbau
 | Ordner | Inhalt |
@@ -14,9 +14,11 @@ Werbefreie Android-App, die neue Fotos und Videos vom Handy auf ein NAS kopiert.
 | `need/`, `system-requirement/`, `decision/`, `package/` | Anforderungen in ReqSeq |
 
 So schützt die App vorhandene Dateien:
-- Jede Datei entsteht auf dem NAS zuerst im Ordner `.fotoabgleich/teile`. Die App liest sie zurück, vergleicht die SHA-256 und gibt ihr erst dann den endgültigen Namen.
-- Ersetzt wird nur, was die App selbst abgelegt hat. Die bisherige Fassung bleibt in `.fotoabgleich/ersetzte-fassungen`.
-- Die Schnittstelle zum Handy kann nur lesen, die zum NAS nur eigene Teildateien löschen.
+- Jede Datei entsteht am Ziel zuerst im Ordner `.fotoabgleich/teile`. Die App liest sie zurück, vergleicht die SHA-256 und gibt ihr erst dann den endgültigen Namen.
+- Ersetzt wird nur, was die App schon einmal abgeglichen hat. Die bisherige Fassung bleibt auf derselben Seite in `.fotoabgleich/ersetzte-fassungen`.
+- Die Schnittstellen zum Handy und zum NAS können nur eigene Teildateien löschen. Geht ein Ordnerpaar nur vom Handy zum NAS, bekommt der Abgleich für das Handy gar keinen Schreibzugriff.
+- Was auf dem Handy gelöscht wurde, bleibt auf dem NAS und kommt nicht von selbst zurück.
+- Wurde ein Foto seit dem letzten Abgleich auf beiden Seiten geändert, bleiben beide Fassungen erhalten. Welche den Namen behält, legt das Ordnerpaar fest.
 
 ## Bauen und testen
 Nötig sind JDK 21 und für `app/` das Android-SDK (`ANDROID_HOME`). Ohne SDK lassen sich `kern` und `smb` trotzdem bauen.
@@ -40,6 +42,6 @@ Das Tempo in einem nachgeahmten WLAN zeigt `TempoTest`: `python3 testserver/wlan
 | `APP_KEYSTORE`, `APP_KEYSTORE_PASSWORT` | Signaturschlüssel der App, Alias `fotoabgleich`. Er liegt außerhalb des Repositorys |
 
 ## Oberfläche
-Farben, Schrift, Symbole und die Strecke vom Handy zum NAS stehen in `app/src/main/kotlin/de/fotoabgleich/app/ui/Aussehen.kt`. Die Schrift Schibsted Grotesk liegt samt ihrer Lizenz (SIL Open Font License 1.1) in `app/src/main/res`.
+Farben, Schrift, Symbole und die Strecke zwischen Handy und NAS stehen in `app/src/main/kotlin/de/fotoabgleich/app/ui/Aussehen.kt`. Die Schrift Schibsted Grotesk liegt samt ihrer Lizenz (SIL Open Font License 1.1) in `app/src/main/res`.
 
 Jede ausgelieferte Version braucht einen höheren `versionCode` in `app/build.gradle.kts` und denselben Schlüssel, sonst lehnt Android das Update ab.

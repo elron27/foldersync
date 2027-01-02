@@ -36,6 +36,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
+import de.fotoabgleich.kern.Richtung
 import de.fotoabgleich.app.R
 
 /** Ein Farbfeld samt Schrift darauf. */
@@ -106,27 +107,38 @@ enum class Symbol(pfad: String, staerke: Float = 2f) {
 enum class Streckenlage { WARTET, UNTERWEGS, AKTUELL, GESTOERT }
 
 /**
- * Die Strecke vom Handy (links) zum NAS (rechts). Die Pfeilspitze nennt die Richtung, ein gefülltes Ende heißt: dort ist alles angekommen.
- * Für Vorlesehilfen steht derselbe Inhalt im Text der Zeile.
+ * Die Strecke zwischen Handy (links) und NAS (rechts). Die Pfeilspitzen nennen die Richtung, ein gefülltes Ende heißt: dort ist alles angekommen.
+ * In beide Richtungen sagt [holt], welcher Weg gerade gemeint ist. Für Vorlesehilfen steht derselbe Inhalt im Text der Zeile.
  */
-@Composable fun Strecke(lage: Streckenlage, anteil: Float = 0f) {
+@Composable fun Strecke(lage: Streckenlage, anteil: Float = 0f, richtung: Richtung = Richtung.ZUM_NAS, holt: Boolean = !richtung.hoch) {
     val f = farben
     val grund = MaterialTheme.colorScheme.surface
     Canvas(Modifier.size(104.dp, 20.dp)) {
         val e = 1.dp.toPx()
         val mitte = 10 * e
+        val aktuell = lage == Streckenlage.AKTUELL
+        val beide = richtung == Richtung.BEIDE
         fun linie(von: Float, bis: Float, farbe: Color) { if (bis > von) drawLine(farbe, Offset(von * e, mitte), Offset(bis * e, mitte), 4 * e) }
         fun ende(x: Float, farbe: Color, voll: Boolean) { drawCircle(if (voll) farbe else grund, 8 * e, Offset(x * e, mitte)); drawCircle(farbe, 6 * e, Offset(x * e, mitte), style = Stroke(4 * e)) }
+        fun spitze(x: Float, nachRechts: Boolean) { val (a, b) = if (nachRechts) x to x + 7 else x + 7 to x; drawPath(Path().apply { moveTo(a * e, 4 * e); lineTo(b * e, 10 * e); lineTo(a * e, 16 * e); close() }, f.akzent) }
         linie(10f, 94f, f.streckeAus)
-        linie(10f, 10f + 84f * when (lage) { Streckenlage.WARTET -> 0f; Streckenlage.UNTERWEGS -> anteil.coerceIn(0f, 1f); Streckenlage.AKTUELL -> 1f; Streckenlage.GESTOERT -> 0.5f }, f.akzent)
-        ende(10f, f.akzent, false)
-        ende(94f, if (lage == Streckenlage.AKTUELL) f.akzent else f.streckeAus, lage == Streckenlage.AKTUELL)
+        val weit = 84f * when (lage) { Streckenlage.WARTET -> 0f; Streckenlage.UNTERWEGS -> anteil.coerceIn(0f, 1f); Streckenlage.AKTUELL -> 1f; Streckenlage.GESTOERT -> 0.5f }
+        if (holt) linie(94f - weit, 94f, f.akzent) else linie(10f, 10f + weit, f.akzent)
+        // Das Ende, an dem die Dateien liegen, trägt die Farbe. Das andere bekommt sie, wenn dort alles angekommen ist.
+        ende(10f, if (!holt || aktuell) f.akzent else f.streckeAus, aktuell && richtung.runter)
+        ende(94f, if (holt || aktuell) f.akzent else f.streckeAus, aktuell && richtung.hoch)
         if (lage == Streckenlage.GESTOERT) {
             drawRect(grund, Offset(42 * e, 0f), androidx.compose.ui.geometry.Size(20 * e, 20 * e))
             drawLine(f.warnung, Offset(47 * e, 5 * e), Offset(57 * e, 15 * e), 3 * e, StrokeCap.Round); drawLine(f.warnung, Offset(57 * e, 5 * e), Offset(47 * e, 15 * e), 3 * e, StrokeCap.Round)
+        } else if (beide) {
+            drawRect(grund, Offset(35 * e, 0f), androidx.compose.ui.geometry.Size(34 * e, 20 * e))
+            spitze(40f, false); spitze(57f, true)
         } else {
             drawRect(grund, Offset(44 * e, 0f), androidx.compose.ui.geometry.Size(16 * e, 20 * e))
-            drawPath(Path().apply { moveTo(49 * e, 4 * e); lineTo(56 * e, 10 * e); lineTo(49 * e, 16 * e); close() }, f.akzent)
+            if (richtung.hoch) spitze(49f, true) else spitze(48f, false)
         }
     }
 }
+
+/** Für Sätze und Vorlesehilfen: "vom Handy zum NAS". */
+fun Richtung.klein() = text.replaceFirstChar { it.lowercase() }
