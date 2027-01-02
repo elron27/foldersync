@@ -35,7 +35,7 @@ fun loeschenText(p: Ordnerpaar) = if (!p.loeschen) "Werden nicht übertragen" el
 fun LazyListScope.loeschenSchalter(p: Ordnerpaar, aendere: (Boolean) -> Unit) {
     gruppe { zeile { Schalter("Löschungen übertragen", loeschenText(p.copy(loeschen = true)) + ". Dort ist es nach ${Abgleich.PAPIERKORB_TAGE} Tagen endgültig weg.", p.loeschen, aendere) } }
     if (p.loeschen) item {
-        if (p.richtung.hoch) Absatz("Achtung: Löschst du Fotos auf dem Handy, nur um Platz zu schaffen, verschwinden sie auch vom NAS.", MaterialTheme.colorScheme.onSurface)
+        if (p.richtung.hoch) Absatz("Achtung: Löschst du Fotos auf dem Handy, nur um Platz zu schaffen, verschwinden sie auch vom NAS. Dasselbe gilt, wenn du sie aus diesem Ordner herausnimmst.", MaterialTheme.colorScheme.onSurface)
         Absatz("Was bis zum nächsten Abgleich schon gelöscht ist, bleibt auf der anderen Seite. Bei ungewöhnlich vielen Löschungen fragt die App erst nach.")
     } else item { Absatz("Ausgeschaltet löscht die App nichts, weder hier noch dort.") }
 }
@@ -49,7 +49,7 @@ fun LazyListScope.loeschenOffen(app: FotoApp, weg: Weg, p: Ordnerpaar, letzter: 
         val wer = if (n == 1) "1 Datei wurde" else "${dateien(n)} wurden"
         aktion.fehler?.let { Fehlertext(it) }
         Hinweis("$wer auf einer Seite gelöscht. Das sind ungewöhnlich viele, oder ein Ordner wäre danach leer. Auf der anderen Seite ist noch alles da.", "Entscheiden", { frage = true }, "Dateien ansehen" to { weg.zu(Seite.LaufDetail(letzter!!.id)) })
-        if (frage) Entscheidung(n, { frage = false }, { aktion.starte({ app.ablage.gedaechtnis(p.id).freigegebeneLoeschungen = n }) { start(listOf(p.id)) } }) { aktion.starte({ app.ablage.behalteGeloeschtes(p.id) }) { start(listOf(p.id)) } }
+        if (frage) Entscheidung(n, { frage = false }, { aktion.starte({ app.ablage.erlaubeLoeschen(letzter!!) }) { start(listOf(p.id)) } }) { aktion.starte({ app.ablage.behalteGeloeschtes(p.id) }) { start(listOf(p.id)) } }
     }
 }
 @Composable private fun Entscheidung(n: Int, schliesse: () -> Unit, loesche: () -> Unit, behalte: () -> Unit) = Frage(

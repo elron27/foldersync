@@ -70,7 +70,7 @@ class Abgleich(
     }
 
     private fun planer(handy: Handyseite, nas: Map<String, Eintrag>, staende: Map<String, Stand>, loeschen: Boolean = false) =
-        Planer(nas, staende, richtung, paar.konfliktregel, if (richtung.runter || loeschen) handy.alle else emptySet(), paar.filter, loeschen)
+        Planer(nas, staende, richtung, paar.konfliktregel, if (richtung.runter || loeschen) handy.alle else emptySet(), paar.filter, loeschen, merkeFehlen = !paar.loeschen || handy.fehler.isEmpty())
 
     /**
      * [vollstaendig] vergleicht jede Datei auf beiden Seiten. Sonst werden nur die Änderungen auf dem Handy geprüft.
@@ -134,7 +134,9 @@ class Abgleich(
                 }
                 uebertrageAlle(if (darfErsetzen) neu + ersetzen else neu)
                 // Ganz zuletzt: Ein verschobenes Foto liegt dann schon an seinem neuen Platz.
-                if (loeschungen.isNotEmpty()) loeschenOffen = loescheAlle(staende.values.count { !it.handyWeg }, handy.erlaubt.isEmpty(), nas.isEmpty())
+                if (loeschungen.isNotEmpty()) loeschenOffen = loescheAlle(staende.values.count { !it.handyWeg }, handy, nas)
+                // Die Erlaubnis galt für diesen einen Abgleich.
+                if (loeschen) gedaechtnis.freigegebeneLoeschungen = emptySet()
                 if (voll) raeumePapierkorbAuf()
 
                 // War ein Ordner nicht lesbar, ist sein Inhalt unbekannt. Dann prüft auch der nächste Lauf alles.
@@ -168,7 +170,8 @@ class Abgleich(
 
     // ---- Vorbereiten und Auflisten ----
 
-    private class Handyseite(val erlaubt: List<Eintrag>, val alle: Set<String>, val gefiltert: Int, val fehler: List<Meldung>)
+    /** [ausgelassen] sind Dateien des Nutzers, die ein Filter ausschließt oder die noch entstehen. */
+    private class Handyseite(val erlaubt: List<Eintrag>, val alle: Set<String>, val gefiltert: Int, val fehler: List<Meldung>, val ausgelassen: List<Eintrag> = emptyList())
 
     private fun pruefeVoraussetzungen() {
         quelle.hindernis()?.let { throw it }
@@ -196,9 +199,10 @@ class Abgleich(
     }
 
     private fun handyseite(liste: Auflistung): Handyseite {
-        val uebrig = liste.dateien.filter { it.pfad !in liste.unfertig && !Namen.handyPfadAuslassen(it.pfad) }
-        val erlaubt = uebrig.filter { paar.filter.erlaubt(it.pfad) }
-        return Handyseite(erlaubt, liste.dateien.mapTo(HashSet()) { it.pfad }, uebrig.size - erlaubt.size, liste.fehler)
+        val eigene = liste.dateien.filter { !Namen.handyPfadAuslassen(it.pfad) }
+        val uebrig = eigene.filter { it.pfad !in liste.unfertig }
+        val (erlaubt, gefiltert) = uebrig.partition { paar.filter.erlaubt(it.pfad) }
+        return Handyseite(erlaubt, liste.dateien.mapTo(HashSet()) { it.pfad }, gefiltert.size, liste.fehler, gefiltert + eigene.filter { it.pfad in liste.unfertig })
     }
 
     /** Kennzeichnet auf dem Handy gelöschte Dateien. War ein Teil nicht lesbar, sagt das Fehlen nichts aus. */
@@ -381,16 +385,22 @@ class Abgleich(
     // ---- Löschen ----
 
     /** Verschiebt in den Papierkorb, was auf der anderen Seite gelöscht wurde. Gibt zurück, wie viele Löschungen auf eine Bestätigung warten. */
-    private fun loescheAlle(bestand: Int, handyLeer: Boolean, nasLeer: Boolean): Int {
-        val alle = loeschungen.distinctBy { s -> if (s.nas != null) "n" + Namen.schluessel(s.nas.pfad) else "h" + s.stand.pfad }
+    private fun loescheAlle(bestand: Int, handy: Handyseite, nas: Map<String, Eintrag>): Int {
+        val staende = gedaechtnis.staende()
+        val alle = nurGesicherte(loeschungen.distinctBy { s -> if (s.nas != null) "n" + Namen.schluessel(s.nas.pfad) else "h" + s.stand.pfad }, handy, staende)
         // Liegt derselbe Inhalt an anderer Stelle, hat der Nutzer die Datei verschoben. Das ist keine Löschung, vor der er zu schützen wäre.
         val weg = loeschungen.mapTo(HashSet()) { it.stand.pfad }
-        val nochDa = gedaechtnis.staende().filter { it.pfad !in weg && !it.handyWeg && !it.fehltAmNas && !it.ausstehend && it.sha.isNotEmpty() }.mapTo(HashSet()) { it.sha }
-        val (verschoben, echt) = alle.partition { it.stand.sha in nochDa }
-        val freigegeben = echt.size <= gedaechtnis.freigegebeneLoeschungen
+        val abgeglichen = staende.filter { it.pfad !in weg && !it.handyWeg && !it.fehltAmNas && !it.ausstehend && it.sha.isNotEmpty() }
+        val nochAufHandy = abgeglichen.filter { it.pfad in handy.alle }.mapTo(HashSet()) { it.sha }
+        val nochAmNas = abgeglichen.filter { Namen.schluessel(it.nasPfad) in nas }.mapTo(HashSet()) { it.sha }
+        val (verschoben, echt) = alle.partition { it.stand.sha in if (it.nas != null) nochAufHandy else nochAmNas }
+        val freigegeben = echt.isNotEmpty() && gedaechtnis.freigegebeneLoeschungen.let { f -> echt.all { it.stand.pfad in f } }
+        // Was nur Beiwerk von Computern ist, macht eine Seite nicht voll.
+        val handyLeer = handy.erlaubt.all { Namen.nasPfadAuslassen(it.pfad) }
+        val nasLeer = nas.values.all { Namen.nasPfadAuslassen(it.pfad) || !paar.filter.erlaubt(it.pfad) }
         val allesWeg = handyLeer && echt.any { it.nas != null } || nasLeer && echt.any { it.handy != null }
         val darf = echt.isEmpty() || freigegeben || !allesWeg && echt.size + gedaechtnis.loeschungenSeit(uhr() - TAG_MS) <= ersetzenOhneRueckfrage(bestand)
-        if (!darf) echt.forEach { meldungen += Meldung(it.stand.pfad, Meldungsart.UEBERSPRUNGEN, "Wartet auf die Bestätigung, viele Dateien zu löschen") }
+        if (!darf) echt.forEach { meldungen += Meldung(it.stand.pfad, Meldungsart.LOESCHEN_WARTET) }
 
         // Seit dem Auflisten kann viel Zeit vergangen sein: Fehlt jetzt ein Recht oder der Zielordner, ist das Fehlen einer Datei kein Löschen.
         quelle.hindernis()?.let { throw it }
@@ -401,9 +411,36 @@ class Abgleich(
             if (loesche(z, s, s in zaehlen)) ordnerVon(s.nas?.pfad ?: s.stand.pfad).let { if (it.isNotEmpty()) leer += (s.nas != null) to it }
         }
         for ((amNas, ordner) in leer.sortedByDescending { it.second.length }) leise { mitZiel { z -> entferneLeere(if (amNas) z else handyablage!!, ordner) } }
-        if (darf) gedaechtnis.freigegebeneLoeschungen = 0
         return if (darf) 0 else echt.size
     }
+
+    /**
+     * Lässt weg, was auf dem Handy noch an einer Stelle liegt, von der es nicht auf das NAS kommt: durch einen Filter, einen belegten Namen
+     * oder einen Fehler beim Übertragen. Die Fassung auf dem NAS wäre sonst nach Ablauf der Frist verloren, obwohl es das Foto noch gibt.
+     */
+    private fun nurGesicherte(alle: List<Schritt.Loeschen>, handy: Handyseite, staende: List<Stand>): List<Schritt.Loeschen> {
+        if (alle.none { it.nas != null }) return alle
+        val nachPfad = staende.associateBy { it.pfad }
+        fun gesichert(h: Eintrag) = nachPfad[h.pfad]?.let { !it.ausstehend && !it.fehltAmNas && it.handyGroesse == h.groesse && zeitGleich(it.handyZeit, h.zeit) } == true
+        /** Kommt auch beim nächsten Abgleich nicht auf das NAS. */
+        val nie = handy.ausgelassen.mapTo(HashSet()) { it.pfad }.apply { handy.erlaubt.forEach { if (nachPfad[it.pfad]?.fehltAmNas == true) add(it.pfad) } }
+        val nachGroesse = (handy.erlaubt + handy.ausgelassen).filter { !gesichert(it) }.groupBy { it.groesse }
+        val summen = HashMap<String, String?>()
+        return alle.filter { s ->
+            if (s.nas == null) return@filter true
+            val hier = nachGroesse[s.stand.handyGroesse].orEmpty().filter { h -> summen.getOrPut(h.pfad) { summe(h.pfad) }.let { it == null || it == s.stand.sha } }
+            if (hier.isEmpty()) return@filter true
+            if (hier.all { it.pfad in nie }) { gedaechtnis.merke(listOf(s.stand.copy(handyWeg = true, erneut = false))); meldungen += Meldung(s.stand.pfad, Meldungsart.BEHALTEN, "Auf dem Handy liegt das Foto jetzt dort, wo es nicht übertragen wird: ${hier.first().pfad}") }
+            else meldungen += Meldung(s.stand.pfad, Meldungsart.UEBERSPRUNGEN, "Auf dem Handy liegt das Foto jetzt an anderer Stelle und ist dort noch nicht gesichert: ${hier.first().pfad}")
+            false
+        }
+    }
+    /** SHA-256 einer Datei auf dem Handy, null, wenn sie nicht lesbar ist. */
+    private fun summe(pfad: String): String? = try {
+        val md = sha256(); val b = ByteArray(1 shl 18)
+        quelle.oeffne(pfad).use { ein -> while (true) { haltAn(); val n = ein.read(b); if (n < 0) break; md.update(b, 0, n) } }
+        md.digest().hex()
+    } catch (_: IOException) { null }
 
     /** Sieht unmittelbar vorher auf beiden Seiten noch einmal nach. Gibt zurück, ob die Datei danach im Papierkorb liegt. */
     private fun loesche(z: Ziel, s: Schritt.Loeschen, zaehlt: Boolean): Boolean {

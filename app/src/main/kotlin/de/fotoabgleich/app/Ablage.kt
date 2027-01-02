@@ -178,11 +178,13 @@ class Ablage(context: Context, name: String? = "fotoabgleich.db") : SQLiteOpenHe
         // Mit anderen Filtern oder in anderer Richtung stimmt nicht mehr, was ohne vollständige Prüfung als erledigt gilt.
         if (alt.filter != p.filter || alt.richtung != p.richtung) w.putNull("marke")
         // Was bis hier schon gelöscht wurde, war unter den alten Einstellungen gelöscht. Der nächste Abgleich hält das erst fest und löscht noch nichts.
-        if (alt.loeschen != p.loeschen || alt.filter != p.filter || alt.richtung != p.richtung) w.putAll(werte("loeschen_bereit" to false, "loeschen_frei" to 0))
+        if (alt.loeschen != p.loeschen || alt.filter != p.filter || alt.richtung != p.richtung) w.put("loeschen_bereit", 0)
+        // So lange kann im Papierkorb noch etwas liegen.
+        if (alt.loeschen && !p.loeschen) w.put("korb_bis", jetzt + (Abgleich.PAPIERKORB_TAGE + 1) * 24 * 3_600_000L)
         if (brauchtVorschau(alt, p)) w.put("bestaetigt", 0)
         // Eine Erlaubnis zum Ersetzen galt für das, was der Nutzer damals gesehen hat.
         if (alt.richtung != p.richtung || alt.konfliktregel != p.konfliktregel) w.put("freigegeben", 0)
-        writableDatabase.update("paar", w, "id=?", arrayOf("${p.id}")); geaendert()
+        writableDatabase.transaction { update("paar", w, "id=?", arrayOf("${p.id}")); if (w.containsKey("loeschen_bereit")) delete("loeschfrei", "paar_id=?", arrayOf("${p.id}")) }; geaendert()
         return p.id
     }
     private fun setze(paarId: Long, vararg w: Pair<String, Any?>) { writableDatabase.update("paar", werte(*w), "id=?", arrayOf("$paarId")); geaendert() }
@@ -194,9 +196,11 @@ class Ablage(context: Context, name: String? = "fotoabgleich.db") : SQLiteOpenHe
         geaendert()
     }
     /** Offene Löschungen ablehnen: Was jetzt fehlt, gilt dann als vor dem Einschalten gelöscht und bleibt auf der anderen Seite. */
-    fun behalteGeloeschtes(paarId: Long) = setze(paarId, "loeschen_bereit" to false, "loeschen_frei" to 0)
+    fun behalteGeloeschtes(paarId: Long) = setze(paarId, "loeschen_bereit" to false)
+    /** Offene Löschungen erlauben, aber nur die, die dieser Lauf genannt hat. */
+    fun erlaubeLoeschen(l: Lauf) { gedaechtnis(l.paarId).freigegebeneLoeschungen = lauf(l.id)?.bericht?.meldungen.orEmpty().filter { it.art == Meldungsart.LOESCHEN_WARTET }.map { it.pfad }.toSet(); geaendert() }
     /** Ob im Papierkorb dieses Ordnerpaars noch etwas liegen kann. */
-    fun hatPapierkorb(paarId: Long, jetzt: Long) = frage("SELECT COUNT(*) FROM lauf WHERE paar_id=? AND geloescht>0 AND beginn>=${jetzt - (Abgleich.PAPIERKORB_TAGE + 1) * 24 * 3_600_000L}", paarId) { it.getInt(0) }.first() > 0
+    fun hatPapierkorb(paarId: Long, jetzt: Long) = frage("SELECT loeschen, korb_bis FROM paar WHERE id=?", paarId) { it.getInt(0) != 0 || it.getLong(1) > jetzt }.firstOrNull() == true
     fun gewarnt(paarId: Long): Long = frage("SELECT gewarnt FROM paar WHERE id=?", paarId) { it.getLong(0) }.firstOrNull() ?: 0
     fun merkeWarnung(paarId: Long, zeit: Long) = setze(paarId, "gewarnt" to zeit)
 
@@ -311,9 +315,9 @@ class Ablage(context: Context, name: String? = "fotoabgleich.db") : SQLiteOpenHe
             writableDatabase.insertOrThrow("loeschung", null, werte("paar_id" to paar, "zeit" to zeit))
             writableDatabase.delete("loeschung", "paar_id=? AND zeit<${zeit - 7 * 24 * 3_600_000L}", arrayOf("$paar"))
         }
-        override var freigegebeneLoeschungen: Int
-            get() = frage("SELECT loeschen_frei FROM paar WHERE id=?", paar) { it.getInt(0) }.firstOrNull() ?: 0
-            set(n) = setze(paar, "loeschen_frei" to n)
+        override var freigegebeneLoeschungen: Set<String>
+            get() = frage("SELECT pfad FROM loeschfrei WHERE paar_id=?", paar) { it.getString(0) }.toSet()
+            set(pfade) = writableDatabase.transaction { delete("loeschfrei", "paar_id=?", arrayOf("$paar")); pfade.forEach { insertOrThrow("loeschfrei", null, werte("paar_id" to paar, "pfad" to it)) } }
         override var loeschenBereit: Boolean
             get() = frage("SELECT loeschen_bereit FROM paar WHERE id=?", paar) { it.getInt(0) != 0 }.firstOrNull() ?: false
             // Wie bei der Marke: Was unter anderen Einstellungen festgehalten wurde, gilt nicht mehr.
@@ -330,9 +334,10 @@ class Ablage(context: Context, name: String? = "fotoabgleich.db") : SQLiteOpenHe
     companion object {
         private const val KONFLIKT_SPALTE = "konflikt TEXT NOT NULL DEFAULT 'BEIDE_BEHALTEN'"
         private const val GEHOLT_SPALTE = "geholt INTEGER NOT NULL DEFAULT 0"
-        private val LOESCHEN_SPALTEN = listOf("loeschen INTEGER NOT NULL DEFAULT 0", "loeschen_bereit INTEGER NOT NULL DEFAULT 0", "loeschen_frei INTEGER NOT NULL DEFAULT 0")
+        private val LOESCHEN_SPALTEN = listOf("loeschen INTEGER NOT NULL DEFAULT 0", "loeschen_bereit INTEGER NOT NULL DEFAULT 0", "korb_bis INTEGER NOT NULL DEFAULT 0")
         private val GELOESCHT_SPALTEN = listOf("geloescht INTEGER NOT NULL DEFAULT 0", "loeschen_offen INTEGER NOT NULL DEFAULT 0")
-        private val LOESCHUNG = listOf("CREATE TABLE loeschung(paar_id INTEGER NOT NULL REFERENCES paar(id) ON DELETE CASCADE, zeit INTEGER NOT NULL)", "CREATE INDEX loeschung_zeit ON loeschung(paar_id, zeit)")
+        private val LOESCHUNG = listOf("CREATE TABLE loeschung(paar_id INTEGER NOT NULL REFERENCES paar(id) ON DELETE CASCADE, zeit INTEGER NOT NULL)", "CREATE INDEX loeschung_zeit ON loeschung(paar_id, zeit)",
+            "CREATE TABLE loeschfrei(paar_id INTEGER NOT NULL REFERENCES paar(id) ON DELETE CASCADE, pfad TEXT NOT NULL, PRIMARY KEY(paar_id, pfad)) WITHOUT ROWID")
         /** So stehen die Richtungen in der Datenbank. */
         private val RICHTUNGEN = mapOf(Richtung.ZUM_NAS to "zum-nas", Richtung.BEIDE to "beide", Richtung.ZUM_HANDY to "zum-handy")
         /** Ob nach dieser Änderung Dateien auf einem Weg unterwegs wären, den es vorher nicht gab. */

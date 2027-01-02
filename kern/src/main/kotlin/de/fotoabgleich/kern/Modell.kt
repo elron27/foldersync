@@ -60,8 +60,8 @@ interface Gedaechtnis {
     var freigegebeneErsetzungen: Int
     fun loeschungenSeit(zeit: Long): Int
     fun merkeLoeschung(zeit: Long)
-    /** Ausdrücklich erlaubte Löschungen, die noch nicht verbraucht sind. */
-    var freigegebeneLoeschungen: Int
+    /** Die Pfade, deren Löschung der Nutzer ausdrücklich erlaubt hat. Für andere Dateien gilt die Erlaubnis nicht. */
+    var freigegebeneLoeschungen: Set<String>
     /**
      * Ob seit dem Einschalten von [Paar.loeschen] schon festgehalten ist, was damals auf einer der beiden Seiten fehlte.
      * Vorher wird nichts gelöscht: Was der Nutzer vor dem Einschalten gelöscht hat, bleibt auf der anderen Seite.
@@ -112,6 +112,8 @@ enum class Meldungsart(/** Verhindert das Ergebnis "erfolgreich". */ val offen: 
     /** Auf beiden Seiten geändert. Der Grund nennt, was mit den beiden Fassungen geschah. */
     KONFLIKT(false),
     UEBERSPRUNGEN(true), FEHLER(true), BELEGT(true),
+    /** Auf einer Seite gelöscht. Auf der anderen bleibt die Datei, bis der Nutzer zustimmt. */
+    LOESCHEN_WARTET(true),
     /** Auf dem NAS gelöscht oder verschoben. */
     FEHLT_AM_NAS(false),
     AM_NAS_GEAENDERT(false),

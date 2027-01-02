@@ -93,6 +93,8 @@ class Planer(
     private val filter: List<Filter> = emptyList(),
     /** Löschungen übertragen. Dann müssen [handyPfade] vollständig sein. */
     private val loeschen: Boolean = false,
+    /** Ob sich das Fehlen auf dem NAS dauerhaft merken lässt. Sonst entscheidet erst ein späterer Lauf, ob es eine Löschung ist. */
+    private val merkeFehlen: Boolean = true,
 ) {
     private inner class Sammlung {
         val schritte = ArrayList<Schritt>()
@@ -153,7 +155,7 @@ class Planer(
                 else -> {
                     unveraendert++
                     meldungen += Meldung(h.pfad, Meldungsart.FEHLT_AM_NAS)
-                    if (!s.fehltAmNas || s.handyWeg) staende += s.copy(fehltAmNas = true, handyWeg = false)
+                    if (merkeFehlen && (!s.fehltAmNas || s.handyWeg)) staende += s.copy(fehltAmNas = true, handyWeg = false)
                 }
             }
             return

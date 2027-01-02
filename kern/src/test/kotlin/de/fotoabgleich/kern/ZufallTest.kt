@@ -62,7 +62,7 @@ class ZufallTest {
                 if (z.nextInt(3) == 0 || richtung.runter) aendere(nas)
                 if (z.nextInt(6) == 0) g.merke(g.staende().filter { it.fehltAmNas }.map { it.copy(erneut = true) })
                 if (z.nextInt(4) == 0) g.freigegebeneErsetzungen = 5
-                if (loeschen && z.nextInt(3) == 0) g.freigegebeneLoeschungen = 5
+                if (loeschen && z.nextInt(3) == 0) g.freigegebeneLoeschungen = namen.toSet()
                 val letzte = runde == 7
                 val s = if (!letzte && z.nextInt(3) > 0) Stoerung(1 + z.nextInt(60), z.nextBoolean(), z.nextBoolean()) else null
                 val handyVorher = dateien(handy).associate { it.path to (it.summe() to it.lastModified()) }

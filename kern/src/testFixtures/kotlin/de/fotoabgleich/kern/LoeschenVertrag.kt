@@ -23,6 +23,7 @@ abstract class LoeschenVertrag : VertragBasis() {
     private fun handyDateien() = handy.walkTopDown().onEnter { it.name != Namen.ORDNER }.filter { it.isFile }.map { it.relativeTo(handy).path }.toSortedSet()
     private fun weg(seite: File, pfad: String) = assertTrue(File(seite, pfad).delete(), pfad)
     private fun viele(n: Int, ordner: String = "o") = (1..n).associate { "$ordner/$it.jpg".let { p -> p to foto(p, inhalt(200 + it)) } }
+    private fun stimmeZu(r: Bericht) { gedaechtnis.freigegebeneLoeschungen = r.meldungen.filter { it.art == Meldungsart.LOESCHEN_WARTET }.map { it.pfad }.toSet() }
     private val zumNas = listOf(Richtung.ZUM_NAS, Richtung.BEIDE)
     private val zumHandy = listOf(Richtung.ZUM_HANDY, Richtung.BEIDE)
     private fun neuAnfangen() { for (o in listOf(handy, nas)) o.listFiles()!!.filter { it.name != Namen.ORDNER }.forEach { it.deleteRecursively() }; File(nas, Namen.PAPIERKORB).deleteRecursively(); File(handy, Namen.ORDNER).deleteRecursively(); gedaechtnis.leere() }
@@ -117,8 +118,8 @@ abstract class LoeschenVertrag : VertragBasis() {
         }
     }
     @Test @DisplayName("[SR-b2d43c/AK-rqx4] nach der Zustimmung liegen sie im Papierkorb")
-    fun zugestimmt() { val alle = viele(30); bereit(); for (i in 1..10) weg(handy, "o/$i.jpg"); val n = lauf().loeschenOffen; assertEquals(10, n); gedaechtnis.freigegebeneLoeschungen = n; assertEquals(10, lauf().erfolgreich().geloescht); assertEquals((1..10).associate { "o/$it.jpg" to alle["o/$it.jpg"]!!.toList() }, korb(nas)); assertEquals(0, gedaechtnis.freigegebeneLoeschungen) }
-    @Test fun `die Zustimmung gilt nicht fuer mehr als gezeigt`() { viele(30); bereit(); for (i in 1..10) weg(handy, "o/$i.jpg"); gedaechtnis.freigegebeneLoeschungen = lauf().loeschenOffen; weg(handy, "o/11.jpg"); assertEquals(11, lauf().loeschenOffen); assertEquals(30, nasDateien().size) }
+    fun zugestimmt() { val alle = viele(30); bereit(); for (i in 1..10) weg(handy, "o/$i.jpg"); val r = lauf(); assertEquals(10, r.loeschenOffen); stimmeZu(r); assertEquals(10, lauf().erfolgreich().geloescht); assertEquals((1..10).associate { "o/$it.jpg" to alle["o/$it.jpg"]!!.toList() }, korb(nas)); assertEquals(emptySet(), gedaechtnis.freigegebeneLoeschungen) }
+    @Test fun `die Zustimmung gilt nicht fuer mehr als gezeigt`() { viele(30); bereit(); for (i in 1..10) weg(handy, "o/$i.jpg"); stimmeZu(lauf()); weg(handy, "o/11.jpg"); assertEquals(11, lauf().loeschenOffen); assertEquals(30, nasDateien().size) }
     @Test @DisplayName("[SR-b2d43c/AK-fg0d] nach der Ablehnung bleiben sie")
     fun abgelehnt() { viele(30); bereit(); for (i in 1..10) weg(handy, "o/$i.jpg"); assertEquals(10, lauf().loeschenOffen); gedaechtnis.loeschenBereit = false; repeat(3) { assertEquals(0, lauf().erfolgreich().let { it.geloescht + it.dateien }) }; assertEquals(30, nasDateien().size); weg(handy, "o/11.jpg"); assertEquals(1, lauf().erfolgreich().geloescht) }
     @Test @DisplayName("[SR-b2d43c/AK-pf2d] ein umbenannter Ordner zieht ohne Nachfrage um")
@@ -126,6 +127,28 @@ abstract class LoeschenVertrag : VertragBasis() {
         val alle = viele(30, "alt"); bereit(); assertTrue(File(handy, "alt").renameTo(File(handy, "neu"))); val r = lauf().erfolgreich(); assertEquals(30, r.geloescht); assertEquals(alle.keys.map { it.replace("alt/", "neu/") }.toSet(), nasDateien().toSet()); assertFalse(File(nas, "alt").exists())
         // Umgekehrt genauso, und danach ist Ruhe.
         assertTrue(File(nas, "neu").renameTo(File(nas, "drei"))); lauf().erfolgreich(); assertEquals(alle.keys.map { it.replace("alt/", "drei/") }.toSet(), handyDateien().toSet()); assertEquals(0, lauf().erfolgreich().let { it.geloescht + it.dateien })
+    }
+
+    @Test fun `eine Zustimmung gilt nur fuer die gezeigten Dateien und verfaellt`() {
+        val alle = viele(40); bereit(); for (i in 1..10) weg(handy, "o/$i.jpg"); stimmeZu(lauf()); for (i in 1..10) foto("o/$i.jpg", alle["o/$i.jpg"]!!); for (i in 21..30) weg(handy, "o/$i.jpg")
+        assertEquals(10, lauf().loeschenOffen); assertEquals(40, nasDateien().size); assertEquals(emptySet(), gedaechtnis.freigegebeneLoeschungen)
+    }
+    @Test @DisplayName("[SR-b47113/AK-nq3r] ein Foto, das auf dem Handy nur an einen nicht übertragenen Ort verschoben wurde, bleibt auf dem NAS")
+    fun verschobenUndNichtGesichert() {
+        val filter = listOf(Filter(Filterart.ORDNER, "privat", true)); val d = foto("o/a.jpg"); for (i in 1..3) foto("o/$i.jpg"); lauf(filter = filter).erfolgreich()
+        File(handy, "privat").mkdirs(); assertTrue(File(handy, "o/a.jpg").renameTo(File(handy, "privat/a.jpg"))); val r = lauf(filter = filter).erfolgreich(); assertEquals(Meldungsart.BEHALTEN, r.meldungen.single().art)
+        repeat(2) { assertEquals(0, lauf(filter = filter).erfolgreich().geloescht) }; assertContentEquals(d, lies("o/a.jpg")); assertEquals(emptyMap(), korb(nas))
+    }
+    @Test fun `verschoben auf einen belegten Namen bleibt ein Foto auf dem NAS, bis es dort ankommt`() {
+        val d = foto("o/a.jpg"); for (i in 1..3) foto("o/$i.jpg"); bereit(Richtung.ZUM_NAS); amNas("neu/a.jpg", inhalt(33)); File(handy, "neu").mkdirs(); assertTrue(File(handy, "o/a.jpg").renameTo(File(handy, "neu/a.jpg")))
+        repeat(2) { val r = lauf(Richtung.ZUM_NAS); assertEquals(Ergebnis.UNVOLLSTAENDIG, r.ergebnis); assertEquals(0, r.geloescht) }; assertContentEquals(d, lies("o/a.jpg"))
+        weg(nas, "neu/a.jpg"); lauf(Richtung.ZUM_NAS).erfolgreich(); assertContentEquals(d, lies("neu/a.jpg")); assertFalse(File(nas, "o/a.jpg").exists())
+    }
+    @Test fun `im Papierkorb des Handys gilt ein Foto als geloescht`() { foto("o/a.jpg"); for (i in 1..3) foto("o/$i.jpg"); bereit(); assertTrue(File(handy, "o/a.jpg").renameTo(File(handy, "o/.trashed-1800000000-a.jpg"))); assertEquals(1, lauf().erfolgreich().geloescht) }
+    @Test fun `Beiwerk von Computern macht einen Ordner nicht voll`() { for (i in 1..3) foto("$i.jpg"); bereit(); amNas("desktop.ini", inhalt(9)); for (i in 1..3) weg(nas, "$i.jpg"); val r = lauf(); assertEquals(3, r.loeschenOffen); assertEquals(3, handyDateien().size) }
+    @Test fun `auf dem NAS Geloeschtes zaehlt auch, wenn der erste Lauf danach das Handy nicht ganz lesen konnte`() {
+        foto("a.jpg"); for (i in 1..3) foto("$i.jpg"); bereit(); weg(nas, "a.jpg"); val echt = OrdnerQuelle(handy)
+        lauf(quelle = object : Quelle by echt { override fun liste(stopp: () -> Boolean) = Auflistung(echt.liste(stopp).dateien, fehler = listOf(Meldung("zu", Meldungsart.FEHLER, "nicht lesbar"))) }); assertEquals(4, handyDateien().size); assertEquals(1, lauf().erfolgreich().geloescht); assertEquals(3, handyDateien().size)
     }
 
     @Test @DisplayName("[SR-3d6dd7/AK-bh5b] nach 29 Tagen liegt Gelöschtes noch im Papierkorb") fun nach29() = nachTagen(29) { d -> assertEquals(mapOf("o/a.jpg" to d.toList()), korb(nas)) }

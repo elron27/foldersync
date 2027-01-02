@@ -160,12 +160,14 @@ class Laeufer(private val app: FotoApp) {
 
     /** Legt die Markerdatei an und speichert erst danach. */
     fun legeAn(p: Ordnerpaar, uebernehmen: Boolean): Long {
+        pruefeUeberschneidung(p)
         artFuer(p.kontoId, p.nasOrdner, netz.wlan()).verbinde().use { Abgleich.richteEin(it, p.kennung, uebernehmen) }
         return app.ablage.speichere(p, uhr())
     }
 
     /** Speichert Änderungen an einem vorhandenen Ordnerpaar. */
     fun aendere(p: Ordnerpaar): Long {
+        pruefeUeberschneidung(p)
         val alt = app.ablage.paar(p.id)
         val id = app.ablage.speichere(p, uhr())
         // Ein Abgleich, der inzwischen begonnen hat, arbeitet noch nach den alten Regeln.
@@ -178,10 +180,24 @@ class Laeufer(private val app: FotoApp) {
         return id
     }
 
+    /**
+     * Teilen sich zwei Ordnerpaare einen Ordner und übertragen beide Löschungen, hielte das eine für gelöscht, was das andere gerade in den
+     * Papierkorb verschoben hat, und gäbe es an einen Ort weiter, an dem der Nutzer nichts gelöscht hat.
+     */
+    private fun pruefeUeberschneidung(p: Ordnerpaar) {
+        fun ineinander(a: String, b: String) = Namen.schluessel(a).trim('/').let { x -> Namen.schluessel(b).trim('/').let { y -> x == y || x.isEmpty() || y.isEmpty() || x.startsWith("$y/") || y.startsWith("$x/") } }
+        if (p.loeschen) app.ablage.paare().find { it.id != p.id && it.loeschen && (ineinander(it.handyOrdner, p.handyOrdner) || it.kontoId == p.kontoId && ineinander(it.nasOrdner, p.nasOrdner)) }
+            ?.let { error("Das Ordnerpaar ${it.name} benutzt einen dieser Ordner auch und überträgt schon Löschungen. Das geht nur bei einem von beiden") }
+    }
+
     /** Der Papierkorb einer Seite, das zuletzt Gelöschte zuerst. Für das Handy ist kein NAS nötig. */
     fun papierkorb(p: Ordnerpaar, amHandy: Boolean): List<Geloeschtes> = mitOrt(p, amHandy) { it.papierkorb() }.mapNotNull { e -> Abgleich.geloeschtAm(e.pfad)?.let { Geloeschtes(amHandy, e.pfad, it) } }.sortedWith(compareByDescending<Geloeschtes> { it.am }.thenBy { it.name })
     /** Holt zurück, was geht. Scheitert etwas, nennt der Fehler danach die erste Datei. */
     fun holeZurueck(p: Ordnerpaar, was: List<Geloeschtes>) {
+        check(strang.tryAcquire()) { "Gerade läuft ein Abgleich. Bitte danach noch einmal versuchen" }
+        try { holeAlle(p, was) } finally { strang.release() }
+    }
+    private fun holeAlle(p: Ordnerpaar, was: List<Geloeschtes>) {
         var erster: Fehler? = null
         for ((amHandy, teil) in was.groupBy { it.amHandy }) mitOrt(p, amHandy) { ort ->
             for (g in teil) try { Abgleich.holeZurueck(ort, g.pfad) } catch (x: Fehler) { if (x.art.laufweit) throw x; if (erster == null) erster = Fehler(x.art, g.name, x) }

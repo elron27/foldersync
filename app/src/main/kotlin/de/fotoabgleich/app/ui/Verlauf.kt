@@ -201,7 +201,7 @@ private val BILDER = Dispatchers.IO.limitedParallelism(3)
         angekommen(geladen!!.first()!!.second, farbe)
         for ((art, titel) in listOf(
             Meldungsart.FEHLER to "Fehler", Meldungsart.UEBERSPRUNGEN to "Übersprungen", Meldungsart.BELEGT to "Name schon vergeben", Meldungsart.KONFLIKT to "Auf beiden Seiten geändert",
-            Meldungsart.NAS_PAPIERKORB to "Auf dem NAS in den Papierkorb verschoben", Meldungsart.HANDY_PAPIERKORB to "Auf dem Handy in den Papierkorb verschoben", Meldungsart.BEHALTEN to "Auf einer Seite gelöscht, auf der anderen behalten",
+            Meldungsart.LOESCHEN_WARTET to "Wartet auf deine Zustimmung zum Löschen", Meldungsart.NAS_PAPIERKORB to "Auf dem NAS in den Papierkorb verschoben", Meldungsart.HANDY_PAPIERKORB to "Auf dem Handy in den Papierkorb verschoben", Meldungsart.BEHALTEN to "Auf einer Seite gelöscht, auf der anderen behalten",
             Meldungsart.ERSETZT to "Auf dem NAS ersetzt, bisherige Fassung aufbewahrt", Meldungsart.HANDY_ERSETZT to "Auf dem Handy ersetzt, bisherige Fassung aufbewahrt", Meldungsart.AM_NAS_GEAENDERT to "Auf dem NAS verändert",
         )) {
             val m = b.meldungen.filter { it.art == art }

@@ -93,11 +93,11 @@ open class GedaechtnisImSpeicher : Gedaechtnis {
     override fun vergiss(pfade: Collection<String>) = pfade.forEach { s.remove(it) }
     override fun loeschungenSeit(zeit: Long) = l.count { it > zeit }
     override fun merkeLoeschung(zeit: Long) { l += zeit }
-    override var freigegebeneLoeschungen = 0
+    override var freigegebeneLoeschungen: Set<String> = emptySet()
     override var loeschenBereit = false
     override var marke: String? = null
     override var nachholen: Set<String> = emptySet()
-    fun leere() { s.clear(); t.clear(); e.clear(); l.clear(); freigegebeneLoeschungen = 0; loeschenBereit = false; freigegebeneErsetzungen = 0; marke = null; nachholen = emptySet() }
+    fun leere() { s.clear(); t.clear(); e.clear(); l.clear(); freigegebeneLoeschungen = emptySet(); loeschenBereit = false; freigegebeneErsetzungen = 0; marke = null; nachholen = emptySet() }
 }
 
 /** Ab hier gibt es den Prozess nicht mehr: Nichts, was der Abgleich danach noch versucht, hat eine Wirkung. */

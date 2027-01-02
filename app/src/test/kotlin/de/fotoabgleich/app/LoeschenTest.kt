@@ -72,7 +72,7 @@ class LoeschenTest : AppTest() {
         val a = abgeglichen(10); val weg = (0..5).map { "%02d.jpg".format(it) }.toTypedArray(); loesche(handy("A"), *weg); lauf(a)
         assertEquals(Ergebnis.LOESCHEN_OFFEN, letzter(a)!!.ergebnis); assertEquals(6, letzter(a)!!.loeschenOffen); assertEquals(10, amNas("A").size)
         zu(Seite.Start); warte("Bitte entscheiden."); tippe("Ansehen und entscheiden"); warte("6 Dateien wurden auf einer Seite gelöscht"); tippe("Entscheiden"); tippe("Löschen")
-        ui.waitUntil(5_000) { app.ablage.gedaechtnis(a).freigegebeneLoeschungen == 6 }; lauf(a)
+        ui.waitUntil(5_000) { app.ablage.gedaechtnis(a).freigegebeneLoeschungen.size == 6 }; lauf(a)
         assertEquals(Ergebnis.ERFOLGREICH, letzter(a)!!.ergebnis); assertEquals(4, amNas("A").size); assertEquals(6, korb(File(nas, "A")).size)
     }
     @Test fun `abgelehnte Loeschungen bleiben auf der anderen Seite, ohne noch einmal zu fragen`() {
@@ -100,6 +100,17 @@ class LoeschenTest : AppTest() {
         val a = abgeglichen(20); loesche(handy("A"), "00.jpg"); loesche(File(nas, "A"), "01.jpg"); lauf(a); app.laeufer.aendere(app.ablage.paar(a)!!.copy(loeschen = false, richtung = Richtung.ZUM_NAS)); app.ablage.bestaetige(a)
         jetzt += 29 * TAG; lauf(a); assertEquals(1 to 1, korb(File(nas, "A")).size to korb(handy("A")).size)
         jetzt += 2 * TAG; lauf(a); assertEquals(0 to 0, korb(File(nas, "A")).size to korb(handy("A")).size)
+    }
+
+    @Test fun `zwei Ordnerpaare mit gemeinsamem Ordner uebertragen nicht beide Loeschungen`() {
+        val a = abgeglichen(3); val b = app.ablage.speichere(Ordnerpaar(kontoId = konto(), handyOrdner = handy("A/Unter").path, nasOrdner = "Woanders"), jetzt)
+        kotlin.test.assertFailsWith<IllegalStateException> { app.laeufer.aendere(app.ablage.paar(b)!!.copy(loeschen = true)) }; assertEquals(false, app.ablage.paar(b)!!.loeschen)
+        app.laeufer.aendere(app.ablage.paar(a)!!.copy(loeschen = false)); app.laeufer.aendere(app.ablage.paar(b)!!.copy(loeschen = true)); assertTrue(app.ablage.paar(b)!!.loeschen)
+    }
+    @Test fun `waehrend eines Abgleichs wird nichts zurueckgeholt`() {
+        val a = abgeglichen(20); loesche(handy("A"), "00.jpg"); lauf(a); val p = app.ablage.paar(a)!!; val was = app.laeufer.papierkorb(p, false); var fehler: Throwable? = null
+        beimVerbinden = { beimVerbinden = {}; fehler = runCatching { app.laeufer.holeZurueck(p, was) }.exceptionOrNull() }; lauf(a)
+        assertTrue("Gerade läuft ein Abgleich" in fehler!!.message!!); assertEquals(listOf("00.jpg"), korb(File(nas, "A"))); app.laeufer.holeZurueck(p, was); assertEquals(emptyList(), korb(File(nas, "A")))
     }
 
     /** Schreibt Bilder der Ansichten zum Löschen, wenn BILDER_ORDNER gesetzt ist. Sie dienen nur der Durchsicht. */
