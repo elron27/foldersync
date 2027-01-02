@@ -102,6 +102,16 @@ class Stoerung(private val beiSchritt: Int, private val absturz: Boolean, privat
         return tu().also { if (jetzt) stoere() }
     }
 
+    private fun Leitung.um(t: Teildatei): Teildatei = object : Teildatei by t {
+        override fun schreibe(position: Long, puffer: ByteArray, laenge: Int, bestaetigt: (Long) -> Unit) = durch { t.schreibe(position, puffer, laenge, bestaetigt); geschrieben.addAndGet(laenge.toLong()); Unit }
+        override fun warte() = durch { t.warte() }
+        override fun lies(stopp: () -> Boolean, nimm: (ByteArray, Int) -> Unit) = durch { t.lies(stopp) { b, n -> gelesen.addAndGet(n.toLong()); nimm(b, n) } }
+        override fun setzeZeit(ms: Long) = durch { t.setzeZeit(ms) }
+        override fun stand() = durch { t.stand() }
+        override fun fertig(ziel: String, ersetzen: Boolean) = durch { t.fertig(ziel, ersetzen) }
+        override fun verwirf() = durch { t.verwirf() }
+    }
+
     fun um(art: Verbindungsart) = Verbindungsart {
         val l = Leitung()
         val z = l.durch { art.verbinde() }
@@ -115,16 +125,19 @@ class Stoerung(private val beiSchritt: Int, private val absturz: Boolean, privat
             override fun entferneTeil(name: String) = l.durch { z.entferneTeil(name) }
             override fun teildatei(name: String, fortsetzen: Boolean, voraus: Int): Teildatei {
                 val t = l.durch { z.teildatei(name, fortsetzen, voraus) }
-                return object : Teildatei by t {
-                    override fun schreibe(position: Long, puffer: ByteArray, laenge: Int, bestaetigt: (Long) -> Unit) = l.durch { t.schreibe(position, puffer, laenge, bestaetigt); geschrieben.addAndGet(laenge.toLong()); Unit }
-                    override fun warte() = l.durch { t.warte() }
-                    override fun lies(stopp: () -> Boolean, nimm: (ByteArray, Int) -> Unit) = l.durch { t.lies(stopp) { b, n -> gelesen.addAndGet(n.toLong()); nimm(b, n) } }
-                    override fun setzeZeit(ms: Long) = l.durch { t.setzeZeit(ms) }
-                    override fun stand() = l.durch { t.stand() }
-                    override fun fertig(ziel: String, ersetzen: Boolean) = l.durch { t.fertig(ziel, ersetzen) }
-                    override fun verwirf() = l.durch { t.verwirf() }
-                }
+                return l.um(t)
             }
+        }
+    }
+
+    /** Das Handy reißt nicht ab, hier gibt es nur das Ende des Prozesses. */
+    fun um(a: Handyablage): Handyablage = if (!absturz) a else {
+        val l = Leitung()
+        object : Handyablage by a {
+            override fun ordner(pfad: String) = l.durch { a.ordner(pfad) }
+            override fun ordnerAnlegen(pfad: String) = l.durch { a.ordnerAnlegen(pfad) }
+            override fun entferneTeil(name: String) = l.durch { a.entferneTeil(name) }
+            override fun teildatei(name: String, fortsetzen: Boolean, voraus: Int) = l.um(l.durch { a.teildatei(name, fortsetzen, voraus) })
         }
     }
 

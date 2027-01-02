@@ -1,7 +1,6 @@
 package de.fotoabgleich.app.ui
 
 import android.graphics.Bitmap
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -14,10 +13,11 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyListScope
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
@@ -39,7 +39,6 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
@@ -61,19 +60,19 @@ import de.fotoabgleich.app.zahl
 import de.fotoabgleich.kern.Ergebnis
 import de.fotoabgleich.kern.Meldungsart
 import de.fotoabgleich.kern.obersterOrdner
+import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import java.io.File
 
 private val GESTOERT = setOf(Ergebnis.FEHLGESCHLAGEN, Ergebnis.UNVOLLSTAENDIG, Ergebnis.ERSETZEN_OFFEN)
 
 /** Was in einem Ordner angekommen ist. [dateien] enthält den Namen und den Ort auf dem Handy, falls das Ordnerpaar noch besteht. */
-private class Ordnerankunft(val name: String, val dateien: List<Pair<String, File?>>)
+private class Ordnerankunft(val paarId: Long, val ordner: String, val name: String, val zumHandy: Boolean, val dateien: List<Pair<String, File?>>)
 
 private fun FotoApp.ordnerankunft(laeufe: List<Lauf>): List<Ordnerankunft> {
     val wurzel = ablage.paare().associate { it.id to File(it.handyOrdner) }
-    return ablage.angekommen(laeufe).groupBy { Triple(it.paarId, it.paarName, obersterOrdner(it.pfad)) }
-        .map { (o, d) -> Ordnerankunft(o.third.ifEmpty { o.second.ifEmpty { "Interner Speicher" } }, d.map { a: Ankunft -> a.pfad.removePrefix("${o.third}/") to wurzel[a.paarId]?.resolve(a.pfad) }) }
+    return ablage.angekommen(laeufe).groupBy { Triple(it.paarId, it.paarName, obersterOrdner(it.pfad)) to it.zumHandy }
+        .map { (wo, d) -> val (o, zumHandy) = wo; Ordnerankunft(o.first, o.third, o.third.ifEmpty { o.second.ifEmpty { "Interner Speicher" } }, zumHandy, d.map { a: Ankunft -> a.pfad.removePrefix("${o.third}/") to wurzel[a.paarId]?.resolve(a.pfad) }) }
         .sortedByDescending { it.dateien.size }
 }
 
@@ -92,53 +91,58 @@ private const val ALLE = 20_000
     }
     var nurFehler by rememberSaveable { mutableStateOf(false) }
     val jetzt = System.currentTimeMillis()
-    Rahmen("Verlauf", weg) {
+    val farbe = rememberOrdnerfarben(app, tag?.first()?.ordner.orEmpty().map { it.paarId to it.ordner })
+    Rahmen("Verlauf", weg, kopf = tag?.let { erster -> laeufe?.let { alle -> {
+        val t = erster.first()
+        if (alle.isEmpty()) Aussage("Noch kein Abgleich.", "Hier steht nach dem ersten Abgleich, welche Fotos angekommen sind.")
+        else if (t == null) Aussage("Noch nichts angekommen.", "Zuletzt geprüft: ${tagText(alle.first().bericht.beginn, jetzt)}, ${uhrzeit(alle.first().bericht.beginn)}")
+        else {
+            val n = t.laeufe.sumOf { it.bericht.dateien }
+            val wann = tagText(t.laeufe.first().bericht.beginn, jetzt)
+            Aussage(
+                "${gross(if (wann[0].isDigit()) "am $wann" else wann)} ${if (n == 1) "ist" else "sind"} ${dateien(n)} angekommen.",
+                "${uhrzeit(t.laeufe.first().bericht.beginn)}, ${menge(t.laeufe.sumOf { it.bericht.bytes })}. Jedes Foto wurde nach dem Kopieren geprüft.",
+            )
+        }
+    } } }) {
         val alle = laeufe ?: return@Rahmen
         val t = (tag ?: return@Rahmen).first()
-        if (alle.isEmpty()) { item { Aussage("Noch kein Abgleich.", "Hier steht nach dem ersten Abgleich, welche Fotos auf dem NAS angekommen sind.") }; return@Rahmen }
+        if (alle.isEmpty()) return@Rahmen
         item {
-            if (t == null) Aussage("Noch nichts angekommen.", "Zuletzt geprüft: ${tagText(alle.first().bericht.beginn, jetzt)}, ${uhrzeit(alle.first().bericht.beginn)}")
-            else {
-                val n = t.laeufe.sumOf { it.bericht.dateien }
-                val wann = tagText(t.laeufe.first().bericht.beginn, jetzt)
-                Aussage(
-                    "${gross(if (wann[0].isDigit()) "am $wann" else wann)} ${if (n == 1) "ist" else "sind"} ${dateien(n)} angekommen.",
-                    "${uhrzeit(t.laeufe.first().bericht.beginn)}, ${menge(t.laeufe.sumOf { it.bericht.bytes })}. Jedes Foto wurde nach dem Kopieren geprüft.",
-                )
-            }
+            FlowRow(Modifier.padding(16.dp, 0.dp, 16.dp, 4.dp), Arrangement.spacedBy(8.dp), Arrangement.spacedBy(8.dp)) { Auswahl("Alle Abgleiche", !nurFehler) { nurFehler = false }; Auswahl("Nur Fehler", nurFehler) { nurFehler = true } }
         }
-        item {
-            FlowRow(Modifier.padding(RAND, 4.dp, RAND, 12.dp), Arrangement.spacedBy(8.dp), Arrangement.spacedBy(8.dp)) { Auswahl("Alle Abgleiche", !nurFehler) { nurFehler = false }; Auswahl("Nur Fehler", nurFehler) { nurFehler = true } }
-        }
-        if (!nurFehler && t != null) angekommen(t.ordner)
+        if (!nurFehler && t != null) { item { Zwischentitel("Angekommen") }; angekommen(t.ordner, farbe) }
         val liste = if (nurFehler) alle.filter { it.bericht.ergebnis in GESTOERT } else alle
         if (!nurFehler) abschnitt("Alle Abgleiche")
         if (liste.isEmpty()) item { Absatz("In den letzten 90 Tagen ging kein Abgleich schief.") }
-        items(liste, { it.id }) { LaufZeile(it, paarId == null) { weg.zu(Seite.LaufDetail(it.id)) } }
-        item { Trenner(); Spacer(Modifier.padding(4.dp)); Absatz("Einträge bleiben 90 Tage.") }
+        if (nurFehler) item { Spacer(Modifier.height(8.dp)) }
+        gruppe(liste, { it.id }) { LaufZeile(it, paarId == null) { weg.zu(Seite.LaufDetail(it.id)) } }
+        item { Absatz("Einträge bleiben 90 Tage.") }
     }
 }
 
 @Composable private fun Auswahl(text: String, an: Boolean, waehle: () -> Unit) = Surface(
-    Modifier.selectable(an, role = Role.RadioButton, onClick = waehle), RoundedCornerShape(8.dp), if (an) farben.akzentFeld else Color.Transparent, MaterialTheme.colorScheme.onSurface,
-    border = BorderStroke(2.dp, if (an) farben.akzent else farben.linie),
+    Modifier.selectable(an, role = Role.RadioButton, onClick = waehle), RoundedCornerShape(14.dp), if (an) farben.knopf.grund else farben.flaeche, if (an) farben.knopf.schrift else MaterialTheme.colorScheme.onSurface,
 ) { Box(Modifier.heightIn(min = 48.dp).padding(horizontal = 14.dp), Alignment.Center) { Text(text, style = MaterialTheme.typography.titleSmall) } }
 
 /** Je Ordner die Richtung, die Anzahl und kleine Bilder. Antippen zeigt die Namen. */
-private fun LazyListScope.angekommen(ordner: List<Ordnerankunft>) = items(ordner) { o ->
+private fun LazyListScope.angekommen(ordner: List<Ordnerankunft>, farbeVon: (Long, String) -> Color) = gruppe(ordner) { o ->
+    val farbe = farbeVon(o.paarId, o.ordner)
     var offen by remember { mutableStateOf(false) }
-    Column(Modifier.clickable(onClickLabel = if (offen) "Namen ausblenden" else "Namen zeigen", role = Role.Button) { offen = !offen }.semantics { stateDescription = if (offen) "Namen sichtbar" else "zugeklappt" }.fillMaxWidth().padding(RAND, 8.dp), Arrangement.spacedBy(8.dp)) {
+    Column(Modifier.clickable(onClickLabel = if (offen) "Namen ausblenden" else "Namen zeigen", role = Role.Button) { offen = !offen }.semantics { stateDescription = if (offen) "Namen sichtbar" else "zugeklappt" }.fillMaxWidth().padding(16.dp, 12.dp), Arrangement.spacedBy(8.dp)) {
         if (eng) Text(o.name, style = MaterialTheme.typography.titleSmall)
         Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
+            Spacer(Modifier.size(8.dp, 20.dp).clip(RoundedCornerShape(4.dp)).background(farbe))
             if (!eng) Text(o.name, Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
             Row(Modifier.semantics(mergeDescendants = true) { }, Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
-                Text("Handy", style = MaterialTheme.typography.labelMedium); Zeichen(Symbol.PFEIL, "nach", 18.dp, farben.akzent); Text("NAS", style = MaterialTheme.typography.labelMedium)
+val stil = MaterialTheme.typography.labelMedium
+                Text(if (o.zumHandy) "NAS" else "Handy", style = stil); Zeichen(Symbol.PFEIL, "nach", 18.dp, farbe); Text(if (o.zumHandy) "Handy" else "NAS", style = stil)
             }
             Text(dateien(o.dateien.size), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         val n = if (o.dateien.size > SPALTEN) SPALTEN - 1 else o.dateien.size
         Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(4.dp)) {
-            val platz = Modifier.weight(1f).aspectRatio(1.06f).clip(RoundedCornerShape(4.dp)).background(farben.akzentFeld)
+            val platz = Modifier.weight(1f).aspectRatio(1.06f).clip(RoundedCornerShape(4.dp)).background(farben.schild)
             o.dateien.take(n).forEach { (name, datei) -> Vorschaubild(name, datei, platz) }
             if (o.dateien.size > n) Box(platz, Alignment.Center) { Text("+${zahl(o.dateien.size - n)}", style = MaterialTheme.typography.titleSmall) }
             repeat(SPALTEN - n - if (o.dateien.size > n) 1 else 0) { Spacer(Modifier.weight(1f)) }
@@ -169,7 +173,7 @@ private val BILDER = Dispatchers.IO.limitedParallelism(3)
     val b = l.bericht
     val was = when {
         b.ergebnis == Ergebnis.LAEUFT -> "läuft gerade"
-        b.dateien > 0 -> "${zahl(b.dateien)} zum NAS"
+        b.dateien > 0 -> listOfNotNull("${zahl(b.hochgeladen)} zum NAS".takeIf { b.hochgeladen > 0 }, "${zahl(b.geholt)} zum Handy".takeIf { b.geholt > 0 }).joinToString(", ")
         b.ergebnis == Ergebnis.ERFOLGREICH -> "nichts Neues"
         else -> null
     }
@@ -184,36 +188,39 @@ private val BILDER = Dispatchers.IO.limitedParallelism(3)
 @Composable fun LaufSeite(app: FotoApp, weg: Weg, id: Long) {
     val geladen by app.lade(id) { a -> a.ablage.lauf(id).let { l -> listOf(l?.let { it to a.ordnerankunft(listOf(it)) }) } }
     val l = geladen?.firstOrNull()?.first
-    Rahmen(l?.name?.ifEmpty { "Interner Speicher" } ?: "Abgleich", weg) {
-        if (geladen != null && l == null) item { Aussage("Nicht mehr da.", "Diesen Eintrag gibt es nicht mehr.") }
+    val farbe = rememberOrdnerfarben(app, geladen?.first()?.second.orEmpty().map { it.paarId to it.ordner })
+    val feld = when (l?.bericht?.ergebnis) { Ergebnis.LAEUFT -> farben.laeuft; in GESTOERT -> farben.fehler; else -> farben.ruhig }
+    Rahmen(l?.name?.ifEmpty { "Interner Speicher" } ?: "Abgleich", weg, feld = feld, kopf = l?.bericht?.let { b -> {
+        Aussage(
+            when { b.ergebnis == Ergebnis.LAEUFT -> "Dieser Abgleich läuft."; b.ergebnis == Ergebnis.FEHLGESCHLAGEN -> "Der Abgleich ist fehlgeschlagen."; b.dateien == 1 -> "1 Datei ist angekommen."; b.dateien > 0 -> "${dateien(b.dateien)} sind angekommen."; b.ergebnis == Ergebnis.ERFOLGREICH -> "Nichts Neues."; else -> "Nichts angekommen." },
+            if (b.text != b.ergebnis.text) b.text + "." else null, feld,
+        )
+    } }) {
+        if (geladen != null && l == null) item { Absatz("Diesen Eintrag gibt es nicht mehr.") }
         val b = l?.bericht ?: return@Rahmen
-        item {
-            Aussage(
-                when { b.ergebnis == Ergebnis.LAEUFT -> "Dieser Abgleich läuft."; b.ergebnis == Ergebnis.FEHLGESCHLAGEN -> "Der Abgleich ist fehlgeschlagen."; b.dateien == 1 -> "1 Datei ist angekommen."; b.dateien > 0 -> "${dateien(b.dateien)} sind angekommen."; b.ergebnis == Ergebnis.ERFOLGREICH -> "Nichts Neues."; else -> "Nichts angekommen." },
-                if (b.text != b.ergebnis.text) b.text + "." else null,
-            )
-        }
-        angekommen(geladen!!.first()!!.second)
+        angekommen(geladen!!.first()!!.second, farbe)
         for ((art, titel) in listOf(
-            Meldungsart.FEHLER to "Fehler", Meldungsart.UEBERSPRUNGEN to "Übersprungen", Meldungsart.BELEGT to "Name auf dem NAS schon vergeben",
-            Meldungsart.ERSETZT to "Ersetzt, bisherige Fassung aufbewahrt", Meldungsart.AM_NAS_GEAENDERT to "Auf dem NAS verändert",
+            Meldungsart.FEHLER to "Fehler", Meldungsart.UEBERSPRUNGEN to "Übersprungen", Meldungsart.BELEGT to "Name schon vergeben", Meldungsart.KONFLIKT to "Auf beiden Seiten geändert",
+            Meldungsart.ERSETZT to "Auf dem NAS ersetzt, bisherige Fassung aufbewahrt", Meldungsart.HANDY_ERSETZT to "Auf dem Handy ersetzt, bisherige Fassung aufbewahrt", Meldungsart.AM_NAS_GEAENDERT to "Auf dem NAS verändert",
         )) {
             val m = b.meldungen.filter { it.art == art }
             if (m.isEmpty()) continue
             abschnitt("$titel (${m.size})")
-            items(m.take(1000)) { Zeile(it.pfad, it.grund) }
+            gruppe(m.take(1000)) { Zeile(it.pfad, it.grund) }
         }
         abschnitt("Einzelheiten")
-        item { Zeile("Ergebnis", null, b.ergebnis.text, farbe = if (b.ergebnis == Ergebnis.FEHLGESCHLAGEN) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant) }
-        item { Zeile("Beginn", l.anlass.text, datum(b.beginn)) }
+        gruppe {
+        zeile { Zeile("Ergebnis", null, b.ergebnis.text, farbe = if (b.ergebnis == Ergebnis.FEHLGESCHLAGEN) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant) }
+        zeile { Zeile("Beginn", l.anlass.text, datum(b.beginn)) }
         if (b.ergebnis != Ergebnis.LAEUFT) {
             // Hat Android die App beendet, kennt das Protokoll nur, was bis dahin angekommen ist.
-            if (!l.unterbrochen || b.dauerMs > 0) item { Zeile("Dauer", null, dauer(b.dauerMs)) }
-            if (!l.unterbrochen || b.dauerMs > 0) item { Zeile("Davon Prüfen", if (b.vollstaendigGeprueft) "alle Dateien auf Handy und NAS" else "nur Änderungen", dauer(b.pruefenMs)) }
-            if (b.dateien > 0 && b.uebertragenMs > 0) item { Zeile("Davon Übertragen", "samt Kontrolle der Kopien", dauer(b.uebertragenMs)) }
-            b.mbProSekunde?.takeIf { b.uebertragenMs > 0 }?.let { t -> item { Zeile("Geschwindigkeit", null, tempo(t)) } }
-            item { Zeile("Übertragen", null, if (b.dateien == 0) "0 Dateien" else "${dateien(b.dateien)}, ${menge(b.bytes)}") }
-            if (b.uebernommen > 0) item { Zeile("Übernommen", "lagen schon gleich auf dem NAS", zahl(b.uebernommen)) }
+            if (!l.unterbrochen || b.dauerMs > 0) zeile { Zeile("Dauer", null, dauer(b.dauerMs)) }
+            if (!l.unterbrochen || b.dauerMs > 0) zeile { Zeile("Davon Prüfen", if (b.vollstaendigGeprueft) "alle Dateien auf Handy und NAS" else "nur Änderungen", dauer(b.pruefenMs)) }
+            if (b.dateien > 0 && b.uebertragenMs > 0) zeile { Zeile("Davon Übertragen", "samt Kontrolle der Kopien", dauer(b.uebertragenMs)) }
+            b.mbProSekunde?.takeIf { b.uebertragenMs > 0 }?.let { t -> zeile { Zeile("Geschwindigkeit", null, tempo(t)) } }
+            zeile { Zeile("Übertragen", null, if (b.dateien == 0) "0 Dateien" else "${dateien(b.dateien)}, ${menge(b.bytes)}") }
+            if (b.uebernommen > 0) zeile { Zeile("Übernommen", "lagen schon gleich auf beiden Seiten", zahl(b.uebernommen)) }
+        }
         }
     }
 }

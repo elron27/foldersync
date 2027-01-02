@@ -10,6 +10,8 @@ import androidx.test.platform.app.InstrumentationRegistry
 import de.fotoabgleich.kern.Ergebnis
 import de.fotoabgleich.kern.Fehler
 import de.fotoabgleich.kern.Fehlerart
+import de.fotoabgleich.kern.Namen
+import de.fotoabgleich.kern.Richtung
 import de.fotoabgleich.kern.Zeitplan
 import de.fotoabgleich.kern.hex
 import de.fotoabgleich.smb.SmbArt
@@ -123,6 +125,22 @@ class GeraetTest {
         assertEquals(1, app.laeufer.offen(paar()))
         app.laeufer.laufeAlle(listOf(paar().id), Anlass.HAND, app.laeufer.netz.wlan()) { false }
         val m = app.ablage.letzterLauf(paar().id)!!; erfolgreich(m); assertEquals(1, m.bericht.dateien); assertNotNull(amNas("unfertig.jpg")); assertEquals(0, app.laeufer.offen(paar()))
+    }
+
+    @Test fun t5_SR_eecc89_AK_ngj2_Foto_und_Video_vom_NAS_stehen_sofort_in_der_Galerie() {
+        val vorlage = foto("vorlage.jpg"); val jpg = vorlage.readBytes(); vorlage.delete(); val mp4 = ByteArray(200_000) { it.toByte() }
+        SmbArt(Zugang(konto.adresse, konto.port, konto.freigabe, konto.benutzer, passwort), nasOrdner).verbinde().use { z ->
+            z.ordnerAnlegen("VomPC")
+            for ((name, daten) in listOf("foto.jpg" to jpg, "film.mp4" to mp4)) z.teildatei(Namen.teilName(name), false, 1).use { it.schreibe(0, daten, daten.size) {}; it.warte(); it.setzeZeit(1_700_000_000_000); it.fertig("VomPC/$name", false) }
+        }
+        app.laeufer.aendere(paar().copy(richtung = Richtung.BEIDE)); app.ablage.bestaetige(paar().id); Thread.sleep(11_000)
+        app.laeufer.laufeAlle(listOf(paar().id), Anlass.HAND, app.laeufer.netz.wlan()) { false }
+        val l = app.ablage.lauf(app.ablage.letzterLauf(paar().id)!!.id)!!; erfolgreich(l); assertEquals("${l.bericht}", 2, l.bericht.geholt); assertEquals(0, l.bericht.hochgeladen)
+        assertEquals(amNas("VomPC/foto.jpg"), perUsb(File(ordner, "VomPC/foto.jpg"))); assertEquals(amNas("VomPC/film.mp4"), perUsb(File(ordner, "VomPC/film.mp4")))
+        // Galerien lesen diese beiden Listen. Unfertige Einträge zeigt Android anderen Apps nicht.
+        fun inGalerie(wo: android.net.Uri, name: String) = app.contentResolver.query(wo, arrayOf(MediaStore.MediaColumns.IS_PENDING), "${MediaStore.MediaColumns.DATA}=?", arrayOf(File(ordner, "VomPC/$name").path), null)!!.use { it.moveToFirst() && it.getInt(0) == 0 }
+        val ende = System.nanoTime() + 20_000_000_000
+        for ((wo, name) in listOf(MediaStore.Images.Media.EXTERNAL_CONTENT_URI to "foto.jpg", MediaStore.Video.Media.EXTERNAL_CONTENT_URI to "film.mp4")) { while (!inGalerie(wo, name)) { assertTrue("$name fehlt. Index: ${index()}", System.nanoTime() < ende); Thread.sleep(200) } }
     }
 
     /** Läuft nach einem Update über die vorhandene App, siehe tools/emulator.sh. */

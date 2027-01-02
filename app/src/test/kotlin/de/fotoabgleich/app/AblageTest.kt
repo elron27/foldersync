@@ -2,6 +2,8 @@ package de.fotoabgleich.app
 
 import de.fotoabgleich.kern.Filter
 import de.fotoabgleich.kern.Filterart
+import de.fotoabgleich.kern.Konfliktregel
+import de.fotoabgleich.kern.Richtung
 import de.fotoabgleich.kern.Stand
 import de.fotoabgleich.kern.Teilstand
 import de.fotoabgleich.kern.Zeitplan
@@ -16,7 +18,7 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class AblageTest : AppTest() {
-    private val voll = { p: Ordnerpaar -> p.copy(filter = listOf(Filter(Filterart.ENDUNG, "tmp", true), Filter(Filterart.ORDNER, "Ä/b \"c\"", false)), grosseVideosPruefen = false, nurBeimLaden = true, wlans = setOf("A, B", "C")) }
+    private val voll = { p: Ordnerpaar -> p.copy(richtung = Richtung.BEIDE, konfliktregel = Konfliktregel.HANDY_GEWINNT, filter = listOf(Filter(Filterart.ENDUNG, "tmp", true), Filter(Filterart.ORDNER, "Ä/b \"c\"", false)), grosseVideosPruefen = false, nurBeimLaden = true, wlans = setOf("A, B", "C")) }
 
     @Test fun SR_b28b8b_AK_d3s6_zwei_Ordnerpaare_stehen_in_der_Liste() {
         paar("Kamera"); paar("Bilder")
@@ -86,9 +88,29 @@ class AblageTest : AppTest() {
         app.ablage.speichere(app.ablage.paar(id)!!.copy(filter = listOf(Filter(Filterart.ENDUNG, "x", true)))); imLauf.marke = "alt"; assertNull(app.ablage.gedaechtnis(id).marke)
     }
 
+    @Test fun `eine neue Richtung verlangt Vorschau, vollstaendige Pruefung und neue Erlaubnis`() {
+        val id = paar("A"); val g = app.ablage.gedaechtnis(id)
+        fun stelle(r: Richtung, k: Konfliktregel = Konfliktregel.BEIDE_BEHALTEN): List<Any?> { app.ablage.bestaetige(id); g.freigegebeneErsetzungen = 2; app.ablage.gedaechtnis(id).marke = "m"; app.ablage.speichere(app.ablage.paar(id)!!.copy(richtung = r, konfliktregel = k)); return app.ablage.paar(id)!!.let { listOf(it.richtung, it.konfliktregel, it.bestaetigt, app.ablage.gedaechtnis(id).marke, g.freigegebeneErsetzungen) } }
+        assertEquals(listOf(Richtung.BEIDE, Konfliktregel.BEIDE_BEHALTEN, false, null, 0), stelle(Richtung.BEIDE))
+        assertEquals(listOf(Richtung.BEIDE, Konfliktregel.NAS_GEWINNT, true, "m", 0), stelle(Richtung.BEIDE, Konfliktregel.NAS_GEWINNT))
+        // Fällt nur ein Weg weg, kommt nichts Unerwartetes dazu.
+        assertEquals(listOf(Richtung.ZUM_HANDY, Konfliktregel.BEIDE_BEHALTEN, true, null, 0), stelle(Richtung.ZUM_HANDY))
+        assertEquals(listOf(Richtung.ZUM_NAS, Konfliktregel.BEIDE_BEHALTEN, false, null, 0), stelle(Richtung.ZUM_NAS))
+        val imLauf = app.ablage.gedaechtnis(id); app.ablage.speichere(app.ablage.paar(id)!!.copy(richtung = Richtung.BEIDE)); imLauf.marke = "alt"; assertNull(app.ablage.gedaechtnis(id).marke)
+    }
+
     @Test fun `ein benutztes Konto laesst sich nicht loeschen`() {
         val id = paar("A"); val k = app.ablage.paar(id)!!.kontoId
         assertFalse(app.ablage.loescheKonto(k)); app.ablage.loeschePaar(id); assertTrue(app.ablage.loescheKonto(k)); assertEquals(emptyList(), app.ablage.konten())
     }
     private companion object { const val GEHEIM = "Zq7-unverwechselbar-91" }
+
+    @Test fun `jeder Ordner behaelt seine Farbe`() {
+        val zehn = (0 until ORDNERFARBEN_ANZAHL).map { 1L to "Ordner$it" }
+        val erst = app.ablage.farbnummern(zehn); assertEquals(ORDNERFARBEN_ANZAHL, erst.values.toSet().size)
+        // Neue Ordner und ein anderes Ordnerpaar mit gleichen Namen ändern nichts an den vergebenen Farben, auch nicht nach einem Neustart.
+        val mehr = app.ablage.farbnummern(listOf(1L to "Aaa", 2L to "Ordner0", 2L to "") + zehn.reversed())
+        assertEquals(erst, mehr.filterKeys { it in erst }); assertEquals(3, mehr.filterKeys { it !in erst }.values.toSet().size)
+        Ablage(app).use { assertEquals(mehr, it.farbnummern(mehr.keys.toList())) }
+    }
 }

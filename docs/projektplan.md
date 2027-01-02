@@ -22,6 +22,7 @@ Verbindung und Einstellungen: siehe [Messwerte und Empfehlung](messwerte.md) und
 - [x] Besitzer hat die Mischung aus A (Klartext) und C (Strecke) gewählt: [Projekt-Thread](https://claude.ai/code/project/chan_01LpmUNpbWdGgLmgyg6v21Ww?thread=cmsg_01LpmUNpbWdGgLmgyg6v21Ww4Gc57iJW5cxEWeaiAhVn4n), [Entwürfe](https://claude.ai/artifact/AcdY5YQsxQNvpFiehcuAHA)
 - [x] Anforderungen aus dem Paket PKG-d62762 umsetzen und ohne Handy testen ([README](../README.md)). Neue Umgebungsvariablen: `APP_KEYSTORE`, `APP_KEYSTORE_PASSWORT`, `SMB_WLAN_PORT`, `BILDER_ORDNER`
 - [x] Den gewählten Entwurf einbauen: Farbfeld mit Zustand, eine Strecke je Ordner, Verlauf mit den angekommenen Fotos, Ordnerpaar als Satz
+- [x] Seiten lebendiger gestalten: Farbfeld auf jeder Seite, Zeilen auf gemeinsamen Flächen, jeder Ordner mit eigener fester Farbe
 - [x] Testnachweise zu Stufe 1 in ReqSeq eintragen ([evidence](../evidence/stufe1-dae976e)), ohne die Messungen am Handy
 - [x] Besitzer gibt die Bildschirmfotos der neuen Oberfläche frei (2.1.2027) ([Thread](https://claude.ai/code/project/chan_01LpmUNpbWdGgLmgyg6v21Ww?thread=cmsg_01LpmUNpbWdGgLmgyg6v21WwScCnYdwB8yfckqWrYm2swn))
 - [x] Eingabe des Besitzers: App am Handy installieren, Rechte erteilen, NAS-Passwort eintippen ([Thread](https://claude.ai/code/project/chan_01LpmUNpbWdGgLmgyg6v21Ww?thread=cmsg_01LpmUNpbWdGgLmgyg6v21WwScCnYdwB8yfckqWrYm2swn))
@@ -33,5 +34,11 @@ Verbindung und Einstellungen: siehe [Messwerte und Empfehlung](messwerte.md) und
 - [ ] Besitzer entscheidet: Ohne die Einstellung „Nur in bestimmten WLANs“ meldet sich der Zeitplan in jedem WLAN ohne Volumenbegrenzung an der gespeicherten NAS-Adresse an. In einem fremden WLAN könnte ein Angreifer diese Anmeldung mitschneiden. Vorschlag: das Heim-WLAN beim Einrichten abfragen ([Thread](https://claude.ai/code/project/chan_01LpmUNpbWdGgLmgyg6v21Ww?thread=cmsg_01LpmUNpbWdGgLmgyg6v21WwScCnYdwB8yfckqWrYm2swn))
 
 ## 2 Beide Richtungen
-- [ ] Oberfläche ergänzen: Auswahl der Richtung beim Einrichten, Pfeile in beide Richtungen auf der Strecke, Fotos vom NAS im Verlauf
-- [ ] Alle Anforderungen aus dem Paket PKG-cdece3 umsetzen und testen (Entscheidung D-95218c)
+- [x] Oberfläche ergänzen: Auswahl der Richtung beim Einrichten, Pfeile in beide Richtungen auf der Strecke, Fotos vom NAS im Verlauf
+- [x] Alle Anforderungen aus dem Paket PKG-cdece3 umsetzen und ohne Handy testen (Entscheidung D-95218c)
+- [ ] Besitzer gibt die Bildschirmfotos für beide Richtungen frei ([Thread](https://claude.ai/code/project/chan_01LpmUNpbWdGgLmgyg6v21Ww?thread=cmsg_01LpmUNpbWdGgLmgyg6v21WwNB8uictDhapjF3mSPgj9X4))
+- [ ] Besitzer entscheidet: Ist ein Foto auf beiden Seiten geändert, behält die App ohne andere Einstellung beide Fassungen, die zweite heißt dann „Name (NAS).jpg“ oder „Name (Handy).jpg“ (SR-093c09) ([Thread](https://claude.ai/code/project/chan_01LpmUNpbWdGgLmgyg6v21Ww?thread=cmsg_01LpmUNpbWdGgLmgyg6v21WwNB8uictDhapjF3mSPgj9X4))
+- [ ] Besitzer entscheidet: Ein Foto, das auf dem NAS in einen anderen Ordner verschoben wurde, kommt als zusätzliche Datei aufs Handy. Die bisherige bleibt dort liegen ([Thread](https://claude.ai/code/project/chan_01LpmUNpbWdGgLmgyg6v21Ww?thread=cmsg_01LpmUNpbWdGgLmgyg6v21WwNB8uictDhapjF3mSPgj9X4))
+- [ ] Am Handy messen: Geschwindigkeit vom NAS zum Handy und Anzeige in der Galerie
+- [ ] Testnachweise zu Stufe 2 in ReqSeq eintragen
+- [ ] Ein unterbrochenes großes Video vom NAS dort fortsetzen, wo es abgebrochen ist. Bisher beginnt es von vorn

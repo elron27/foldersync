@@ -14,8 +14,8 @@ class Auflistung(val dateien: List<Eintrag>, val unfertig: Set<String> = emptySe
 class Aenderungen(val pfade: Set<String>)
 
 /**
- * Die Seite, von der gelesen wird. In Stufe 1 ist das immer das Handy. Die Schnittstelle kann
- * absichtlich nichts verändern: So kann der Abgleich auf dem Handy keine Datei beschädigen.
+ * Das Handy, nur zum Lesen. Die Schnittstelle kann absichtlich nichts verändern: Ein Ordnerpaar, das nur zum NAS
+ * überträgt, bekommt keine [Handyablage] und kann auf dem Handy deshalb keine Datei beschädigen.
  */
 interface Quelle {
     /** Nennt den Grund, warum nicht vollständig und original gelesen werden kann, sonst null. */
@@ -35,27 +35,42 @@ fun interface Verbindungsart {
     fun verbinde(): Ziel
 }
 
-/**
- * Eine Verbindung zum Zielordner eines Ordnerpaars. Alle Pfade sind relativ zu diesem Ordner.
- * Fehler kommen als [Fehler], damit der Abgleich "gibt es nicht" nie mit "nicht lesbar" verwechselt.
- * Löschen kann die Schnittstelle nur Teildateien der App.
- */
-interface Ziel : Closeable {
-    /** Alle Dateien samt Unterordnern, ohne Ordner der App und des NAS. Scheitert ganz oder gar nicht. */
-    fun liste(stopp: () -> Boolean): List<Eintrag>
-    fun eintrag(pfad: String): Eintrag?
-    fun ordnerDa(pfad: String): Boolean
+/** Ein Ordner, in den die App schreibt. Löschen kann die Schnittstelle nur Teildateien der App. */
+interface Schreibort {
     fun ordnerAnlegen(pfad: String)
     /** Namen der direkten Dateien in [ordner], leer, wenn es ihn nicht gibt. */
     fun dateinamen(ordner: String): List<String>
     fun freierPlatz(): Long
-    fun lies(pfad: String, stopp: () -> Boolean, nimm: (ByteArray, Int) -> Unit)
     /**
      * Öffnet eine Teildatei der App zum Schreiben. Mit [fortsetzen] bleibt der vorhandene Inhalt, sonst beginnt sie leer.
      * [voraus] ist die Zahl der Blöcke, die gleichzeitig unterwegs sein dürfen.
      */
     fun teildatei(name: String, fortsetzen: Boolean, voraus: Int): Teildatei
     fun entferneTeil(name: String)
+}
+
+/** Das Handy, zum Ablegen von Dateien, die vom NAS kommen. Fehler nennen das Handy und nie das NAS. */
+interface Handyablage : Schreibort {
+    /**
+     * Legt [pfad] an, soweit er fehlt, und gibt ihn so zurück, wie er wirklich heißt. Gibt es auf dem Handy schon "wandern",
+     * landet "Wandern" dort, und der gemerkte Name muss zu dem passen, was die nächste Auflistung nennt.
+     */
+    fun ordner(pfad: String): String
+    /** Die fertige Datei liegt unter ihrem endgültigen Namen. Auf Android erfährt es hier die Galerie. */
+    fun angekommen(pfad: String) = Unit
+}
+
+/**
+ * Eine Verbindung zum Zielordner eines Ordnerpaars. Alle Pfade sind relativ zu diesem Ordner.
+ * Fehler kommen als [Fehler], damit der Abgleich "gibt es nicht" nie mit "nicht lesbar" verwechselt.
+ * Löschen kann die Schnittstelle nur Teildateien der App.
+ */
+interface Ziel : Schreibort, Closeable {
+    /** Alle Dateien samt Unterordnern, ohne Ordner der App und des NAS. Scheitert ganz oder gar nicht. */
+    fun liste(stopp: () -> Boolean): List<Eintrag>
+    fun eintrag(pfad: String): Eintrag?
+    fun ordnerDa(pfad: String): Boolean
+    fun lies(pfad: String, stopp: () -> Boolean, nimm: (ByteArray, Int) -> Unit)
 
     // Für das Einrichten:
     /** Namen der direkten Unterordner für die Ordnerauswahl, ohne Ordner der App und des NAS. */
@@ -100,6 +115,8 @@ enum class Fehlerart(val text: String, /** Beendet den ganzen Lauf, nicht nur ei
     MARKER_FEHLT("Im Zielordner fehlt die Markerdatei der App. Es wurde nichts verändert"),
     MARKER_FREMD("Der Zielordner gehört zu einem anderen Ordnerpaar. Es wurde nichts verändert"),
     PLATZ("Auf dem NAS ist nicht genug Speicherplatz frei"),
+    PLATZ_HANDY("Auf dem Handy ist nicht genug Speicherplatz frei"),
+    HANDY_SCHREIBEN("In dem Ordner auf dem Handy lässt sich nichts ablegen"),
     PASSWORT_FEHLT("Das gespeicherte Passwort ist nicht mehr lesbar. Bitte neu eingeben"),
     NAME_BELEGT("Den Namen gibt es am Ziel schon", false),
     DATEI("Die Datei konnte nicht übertragen werden", false),

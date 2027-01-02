@@ -14,7 +14,8 @@ import kotlin.test.assertTrue
 
 /**
  * Zufällige Folgen aus Anlegen, Ändern, Löschen und Umbenennen auf beiden Seiten, dazwischen Abgleiche mit Abstürzen und Abrissen.
- * Nach jedem Abgleich gilt: Auf dem Handy ist nichts anders, und jeder Inhalt, der am NAS lag, liegt dort noch irgendwo.
+ * Nach jedem Abgleich gilt: Jeder Inhalt, der am NAS lag, liegt dort noch irgendwo. Auf dem Handy ist nichts anders, wenn nur gesichert wird,
+ * sonst liegt auch dort jeder Inhalt noch irgendwo, und kein Name ist verschwunden.
  */
 @Execution(ExecutionMode.CONCURRENT)
 class ZufallTest {
@@ -22,15 +23,19 @@ class ZufallTest {
     @ValueSource(ints = [1, 2, 3, 4, 5, 6, 7, 8])
     fun zufall(saat: Int) = repeat(150) { nr -> folge(saat * 100_000L + nr) }
 
+    @ParameterizedTest(name = "Zufallsfolgen mit Holen {0}") @DisplayName("Zufallsfolgen in beide Richtungen verlieren nichts und kommen zur Ruhe")
+    @ValueSource(ints = [1, 2, 3, 4, 5, 6, 7, 8])
+    fun zufallMitHolen(saat: Int) = repeat(150) { nr -> folge(saat * 200_000L + nr, if (nr % 4 == 0) Richtung.ZUM_HANDY else Richtung.BEIDE, Konfliktregel.entries[nr % 3]) }
+
     private fun File.summe() = MessageDigest.getInstance("SHA-1").digest(readBytes()).hex()
 
-    private fun folge(saat: Long) {
+    private fun folge(saat: Long, richtung: Richtung = Richtung.ZUM_NAS, regel: Konfliktregel = Konfliktregel.BEIDE_BEHALTEN) {
         val z = Random(saat)
         val handy = Files.createTempDirectory("zh").toFile(); val nas = Files.createTempDirectory("zn").toFile()
         try {
             val g = GedaechtnisImSpeicher(); val art = Verbindungsart { OrdnerZiel(nas) }
             art.verbinde().use { Abgleich.richteEin(it, "k") }
-            val takt = Takt(ruhezeitMs = 0, wiederverbinden = listOf(1), grossAb = 300_000, fortsetzBlock = 65_536, verbindungen = 1 + z.nextInt(3))
+            val takt = Takt(ruhezeitMs = 0, wiederverbinden = listOf(1), grossAb = 300_000, fortsetzBlock = 65_536, verbindungen = 1 + z.nextInt(3), reserveHandy = 0)
             var uhr = 1_700_000_000_000L
             val namen = listOf("a.jpg", "A.JPG", "b.jpg", "o/a.jpg", "o/c.mp4", "o/p/d.jpg", "e:f.jpg")
             val bekannt = HashSet<String>()
@@ -48,24 +53,33 @@ class ZufallTest {
                     5 -> if (f.exists()) f.setLastModified(uhr + 3_600_000)
                 }
             }
-            repeat(8) { runde ->
+            for (runde in 0..7) {
                 repeat(1 + z.nextInt(4)) { uhr += 1_000L * z.nextInt(100_000); aendere(handy) }
-                if (z.nextInt(3) == 0) aendere(nas)
+                if (z.nextInt(3) == 0 || richtung.runter) aendere(nas)
                 if (z.nextInt(6) == 0) g.merke(g.staende().filter { it.fehltAmNas }.map { it.copy(erneut = true) })
                 if (z.nextInt(4) == 0) g.freigegebeneErsetzungen = 5
                 val letzte = runde == 7
                 val s = if (!letzte && z.nextInt(3) > 0) Stoerung(1 + z.nextInt(60), z.nextBoolean(), z.nextBoolean()) else null
                 val handyVorher = dateien(handy).associate { it.path to (it.summe() to it.lastModified()) }
                 val nasVorher = dateien(nas).filter { !Namen.istTeil(it.name) }.map { it.summe() }.toSet()
-                val r = Abgleich(Paar("k"), OrdnerQuelle(handy), s?.um(art) ?: art, s?.um(g) ?: g, takt, { uhr }).laufe(true)
-                val wo = "Saat $saat, Runde $runde: ${r.ergebnis} ${r.text}"
+                val ablage = if (richtung.runter) OrdnerAblage(handy) else null
+                fun lauf(s: Stoerung?) = Abgleich(Paar("k", richtung = richtung, konfliktregel = regel), OrdnerQuelle(handy), s?.um(art) ?: art, s?.um(g) ?: g, takt, { uhr }, handyablage = ablage?.let { s?.um(it) ?: it }).laufe(true)
+                val r = lauf(s)
+                val wo = "Saat $saat, $richtung, $regel, Runde $runde: ${r.ergebnis} ${r.text}"
                 assertTrue(r.fehlerart != Fehlerart.INTERN || "Absturz" in r.text, wo)
-                assertEquals(handyVorher, dateien(handy).associate { it.path to (it.summe() to it.lastModified()) }, wo)
+                val handyNachher = dateien(handy).associate { it.path to (it.summe() to it.lastModified()) }
+                if (!richtung.runter) assertEquals(handyVorher, handyNachher, wo) else {
+                    val eigene = handyNachher.filterKeys { !Namen.istTeil(File(it).name) }
+                    assertTrue(eigene.keys.containsAll(handyVorher.keys.filter { !Namen.istTeil(File(it).name) }), "$wo: ein Name auf dem Handy ist verschwunden")
+                    assertTrue(eigene.values.map { it.first }.containsAll(handyVorher.filterKeys { !Namen.istTeil(File(it).name) }.values.map { it.first }), "$wo: ein Inhalt auf dem Handy ist verschwunden")
+                    eigene.forEach { (p, i) -> assertTrue(i.first in bekannt, "$wo: $p ist auf dem Handy unvollständig") }
+                }
                 val nachher = dateien(nas).filter { !Namen.istTeil(it.name) }
                 val inhalte = nachher.map { it.summe() }.toSet()
                 assertTrue(inhalte.containsAll(nasVorher), "$wo: ein Inhalt am NAS ist verschwunden")
                 nachher.filter { it.name != "ordnerpaar.txt" }.forEach { assertTrue(it.summe() in bekannt, "$wo: ${it.name} ist unvollständig") }
                 if (letzte) {
+                    if (richtung.runter) { ruhe(handy, nas, g, richtung, r, wo) { lauf(null) }; continue }
                     assertEquals(0, File(nas, Namen.TEILE).list()!!.size, wo)
                     val gemeldet = r.meldungen.filter { it.art.offen || it.art == Meldungsart.FEHLT_AM_NAS || it.art == Meldungsart.AM_NAS_GEAENDERT }.map { it.pfad }.toSet()
                     for (f in dateien(handy)) {
@@ -76,5 +90,24 @@ class ZufallTest {
                 }
             }
         } finally { handy.deleteRecursively(); nas.deleteRecursively() }
+    }
+
+    /** Ein zweiter ungestörter Abgleich hat nichts mehr zu übertragen, und jede nicht gemeldete Datei ist auf beiden Seiten da. */
+    private fun ruhe(handy: File, nas: File, g: Gedaechtnis, richtung: Richtung, r: Bericht, wo: String, lauf: () -> Bericht) {
+        fun bild(o: File) = o.walkTopDown().onEnter { it.name != "teile" }.filter { it.isFile }.associate { it.path to it.summe() }
+        val vorher = bild(handy) + bild(nas); val zweiter = lauf()
+        assertEquals(0, zweiter.dateien, "$wo: kommt nicht zur Ruhe ${zweiter.meldungen}"); assertEquals(vorher, bild(handy) + bild(nas), wo)
+        assertEquals(0, File(handy, Namen.TEILE).list().orEmpty().size, wo)
+        // Eine angefangene große Ersetzung darf liegen bleiben, bis der Nutzer sie bestätigt.
+        if (r.ergebnis == Ergebnis.ERSETZEN_OFFEN) return
+        assertEquals(0, File(nas, Namen.TEILE).list().orEmpty().size, wo)
+        val gemeldet = (r.meldungen + zweiter.meldungen).filter { it.art.offen }.flatMapTo(HashSet()) { listOf(Namen.schluessel(it.pfad), Namen.schluessel(Namen.zielPfad(it.pfad))) }
+        val staende = g.staende()
+        fun eigene(o: File) = o.walkTopDown().onEnter { it.name != Namen.ORDNER }.filter { it.isFile }.map { it.relativeTo(o).path to it }.toList()
+        for ((p, f) in eigene(nas)) {
+            val s = staende.filter { Namen.schluessel(it.nasPfad) == Namen.schluessel(p) }
+            val da = s.any { it.handyWeg || File(handy, it.pfad).let { h -> h.exists() && (richtung == Richtung.ZUM_HANDY || h.length() == f.length()) } }
+            assertTrue(da || Namen.schluessel(p) in gemeldet || s.any { Namen.schluessel(it.pfad) in gemeldet }, "$wo: $p vom NAS fehlt auf dem Handy und wird nicht gemeldet. $s, ${eigene(handy)} ${r.meldungen}")
+        }
     }
 }

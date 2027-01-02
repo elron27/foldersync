@@ -48,9 +48,9 @@ class Meldungen(private val context: Context) {
     fun pruefeWarnungen(ablage: Ablage, jetzt: Long = System.currentTimeMillis()) {
         for (p in ablage.paare()) {
             if (p.zeitplan == null || !warnungFaellig(jetzt, p.zuletztVollstaendig, p.zeitplanSeit) || jetzt - ablage.gewarnt(p.id) < 23 * 3_600_000L) continue
-            val text = (p.zuletztVollstaendig?.let { "Der letzte vollständige Abgleich war am ${datum(it)}." } ?: "Es gab noch keinen vollständigen Abgleich.") + " Neue Fotos liegen womöglich nur auf dem Handy."
+            val text = (p.zuletztVollstaendig?.let { "Der letzte vollständige Abgleich war am ${datum(it)}." } ?: "Es gab noch keinen vollständigen Abgleich.") + if (p.richtung.hoch) " Neue Fotos liegen womöglich nur auf dem Handy." else " Neue Fotos vom NAS fehlen womöglich auf dem Handy."
             val nummer = (p.id * 10 + 1).toInt()
-            nm.notify(nummer, bau(PROBLEM, "${p.name}: seit mindestens 7 Tagen nicht gesichert", text).setStyle(Notification.BigTextStyle().bigText(text)).setAutoCancel(true).setContentIntent(oeffne(nummer) { putExtra(ZU_PAAR, p.id) }).build())
+            nm.notify(nummer, bau(PROBLEM, "${p.name}: seit mindestens 7 Tagen nicht ${if (p.richtung.hoch) "gesichert" else "abgeglichen"}", text).setStyle(Notification.BigTextStyle().bigText(text)).setAutoCancel(true).setContentIntent(oeffne(nummer) { putExtra(ZU_PAAR, p.id) }).build())
             ablage.merkeWarnung(p.id, jetzt)
         }
     }

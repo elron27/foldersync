@@ -16,7 +16,7 @@ import kotlin.concurrent.thread
 import kotlin.random.Random
 
 /**
- * Ein Abgleich eines Ordnerpaars vom Handy zum Ziel. Kennt weder Android noch SMB.
+ * Ein Abgleich eines Ordnerpaars zwischen Handy und NAS, in der Richtung, die das Ordnerpaar vorgibt. Kennt weder Android noch SMB.
  *
  * Zusagen, an jeder Stelle auch bei einem harten Abbruch:
  * - Unter einem endgültigen Namen liegt nie eine unvollständige Datei.
@@ -34,11 +34,15 @@ class Abgleich(
     private val melde: (Fortschritt) -> Unit = {},
     /** Wird für jede angekommene Datei sofort gerufen, auch aus mehreren Threads. */
     private val angekommen: (Meldung, Long) -> Unit = { _, _ -> },
+    /** Nur für Richtungen, die etwas aufs Handy holen. */
+    private val handyablage: Handyablage? = null,
 ) {
+    private val richtung get() = paar.richtung
     private val meldungen = ConcurrentLinkedQueue<Meldung>()
     private val frei = ConcurrentLinkedQueue<Ziel>()
     private val ordnerDa = Collections.newSetFromMap(ConcurrentHashMap<String, Boolean>())
     private val dateien = AtomicInteger()
+    private val geholt = AtomicInteger()
     private val bytes = AtomicLong()
     private val uebernommen = AtomicInteger()
     /** Lag schon von einem früheren Lauf am Ziel und zählt deshalb nicht zur Geschwindigkeit. */
@@ -50,16 +54,25 @@ class Abgleich(
         pruefeVoraussetzungen()
         melde(Fortschritt(Phase.PRUEFEN))
         val (handy, nas) = listeBeide()
-        val plan = plane(handy.erlaubt, nas, gedaechtnis.staende().associateBy { it.pfad })
+        val plan = planer(handy, nas, mitVerschwundenen(handy, gedaechtnis.staende().associateBy { it.pfad })).plane(handy.erlaubt)
+        fun zumHandy(s: Schritt) = s is Schritt.Uebertragung && s.zumHandy || s is Schritt.Nachrechnen && (!s.amHandy || !richtung.hoch)
+        val (holen, hoch) = plan.schritte.filter { it is Schritt.Uebertragung || it is Schritt.Nachrechnen }.partition(::zumHandy)
         Vorschau(
-            uebertragen = plan.schritte.filter { it is Schritt.Neu || it is Schritt.Ersetzen || it is Schritt.Nachrechnen }.map { it.handy },
+            uebertragen = hoch.map { it.datei },
             uebernehmen = plan.schritte.filterIsInstance<Schritt.Vergleichen>().map { it.handy.pfad },
             auslassen = plan.schritte.filterIsInstance<Schritt.Auslassen>().map { it.meldung } + handy.fehler,
             gefiltert = handy.gefiltert,
+            holen = holen.map { it.datei },
         )
     }
 
-    /** [vollstaendig] vergleicht jede Datei auf beiden Seiten. Sonst werden nur die Änderungen auf dem Handy geprüft. */
+    private fun planer(handy: Handyseite, nas: Map<String, Eintrag>, staende: Map<String, Stand>) =
+        Planer(nas, staende, richtung, paar.konfliktregel, if (richtung.runter) handy.alle else emptySet(), paar.filter)
+
+    /**
+     * [vollstaendig] vergleicht jede Datei auf beiden Seiten. Sonst werden nur die Änderungen auf dem Handy geprüft.
+     * Was sich auf dem NAS geändert hat, zeigt nur eine Liste des NAS. Kommt etwas aufs Handy, ist der Abgleich deshalb immer vollständig.
+     */
     fun laufe(vollstaendig: Boolean): Bericht {
         val beginn = uhr()
         val start = System.nanoTime()
@@ -79,8 +92,8 @@ class Abgleich(
                 melde(Fortschritt(Phase.PRUEFEN))
                 // Vor dem Auflisten, damit nichts zwischen Liste und Marke verloren geht.
                 val neueMarke = quelle.marke()
-                val staende = gedaechtnis.staende().associateBy { it.pfad }
-                val kandidaten = if (voll) null else kandidaten(staende)
+                var staende = gedaechtnis.staende().associateBy { it.pfad }
+                val kandidaten = if (voll || richtung.runter) null else kandidaten(staende)
                 voll = kandidaten == null
 
                 val handy: Handyseite
@@ -88,24 +101,24 @@ class Abgleich(
                 if (kandidaten == null) {
                     val beide = listeBeide()
                     handy = beide.first; nas = beide.second
-                    merkeVerschwundene(handy, staende)
+                    val vorher = staende
+                    staende = mitVerschwundenen(handy, vorher)
+                    gedaechtnis.merke(staende.values.filter { it !== vorher[it.pfad] })
                 } else {
                     val e = einzeln(kandidaten, staende)
                     handy = e.first; nas = e.second
                 }
                 geprueft = handy.erlaubt.size
                 meldungen += handy.fehler
-                val plan = plane(handy.erlaubt, nas, staende)
-                gedaechtnis.merke(plan.staende)
-                meldungen += plan.meldungen
-                val (neu, ersetzen) = klaere(plan, nas)
-                raeumeTeileAuf(neu.map { it.handy } + ersetzen.map { it.handy })
+                val planer = planer(handy, nas, staende)
+                val (ersetzen, neu) = klaere(planer, planer.plane(handy.erlaubt)).partition { it.ersetzt }
+                raeumeTeileAuf((neu + ersetzen).filter { !it.zumHandy }.map { it.datei })
 
                 uebertragenAb = System.nanoTime()
                 val darfErsetzen = pruefeErsetzungen(ersetzen.size, staende.size)
                 if (!darfErsetzen) {
                     ersetzenOffen = ersetzen.size
-                    ersetzen.forEach { meldungen += Meldung(it.handy.pfad, Meldungsart.UEBERSPRUNGEN, "Wartet auf die Bestätigung, viele Dateien zu ersetzen") }
+                    ersetzen.forEach { meldungen += Meldung(it.datei.pfad, Meldungsart.UEBERSPRUNGEN, "Wartet auf die Bestätigung, viele Dateien zu ersetzen") }
                 }
                 uebertrageAlle(if (darfErsetzen) neu + ersetzen else neu)
 
@@ -133,7 +146,7 @@ class Abgleich(
         }
         return Bericht(
             beginn, voll, ergebnis, dauer, dauer - uebertragen, uebertragen, dateien.get(), bytes.get(), uebernommen.get(), geprueft,
-            fehler?.art, fehler?.message ?: ergebnis.text, ersetzenOffen, meldungen.toList(),
+            fehler?.art, fehler?.message ?: ergebnis.text, ersetzenOffen, meldungen.toList(), geholt.get(),
         )
     }
 
@@ -143,6 +156,7 @@ class Abgleich(
 
     private fun pruefeVoraussetzungen() {
         quelle.hindernis()?.let { throw it }
+        if (richtung.runter && handyablage == null) throw Fehler(Fehlerart.HANDY_SCHREIBEN)
         mitZiel { pruefeMarker(it, paar.kennung) }
     }
 
@@ -155,7 +169,14 @@ class Abgleich(
         }
         val liste = try { quelle.liste(stopp) } catch (x: Throwable) { ende.set(true); throw x } finally { faden.join() }
         nasFehler?.let { throw it }
-        return handyseite(liste) to nas!!.associateBy { Namen.schluessel(it.pfad) }
+        // Unterscheiden sich zwei Namen nur in der Schreibweise, zählt die Datei, die schon abgeglichen wurde, und nie eine fremde an ihrer Stelle.
+        val bekannt = gedaechtnis.staende().mapTo(HashSet()) { it.nasPfad }
+        val nachName = HashMap<String, Eintrag>()
+        for (n in nas!!) nachName.compute(Namen.schluessel(n.pfad)) { _, da -> if (da != null && (da.pfad in bekannt || n.pfad !in bekannt)) da else n }
+        if (richtung.runter && nachName.size < nas!!.size) nas!!.filter { nachName.getValue(Namen.schluessel(it.pfad)) !== it && paar.filter.erlaubt(it.pfad) && !Namen.nasPfadAuslassen(it.pfad) }.forEach {
+            meldungen += Meldung(it.pfad, Meldungsart.UEBERSPRUNGEN, "Auf dem NAS unterscheidet sich der Name einer anderen Datei nur in der Schreibweise. Aufs Handy passt nur eine davon")
+        }
+        return handyseite(liste) to nachName
     }
 
     private fun handyseite(liste: Auflistung): Handyseite {
@@ -164,11 +185,9 @@ class Abgleich(
         return Handyseite(erlaubt, liste.dateien.mapTo(HashSet()) { it.pfad }, uebrig.size - erlaubt.size, liste.fehler)
     }
 
-    /** Merkt sich auf dem Handy gelöschte Dateien. War ein Teil nicht lesbar, sagt das Fehlen nichts aus. */
-    private fun merkeVerschwundene(handy: Handyseite, staende: Map<String, Stand>) {
-        if (handy.fehler.isNotEmpty()) return
-        gedaechtnis.merke(staende.values.filter { !it.handyWeg && it.pfad !in handy.alle }.map { it.copy(handyWeg = true, erneut = false) })
-    }
+    /** Kennzeichnet auf dem Handy gelöschte Dateien. War ein Teil nicht lesbar, sagt das Fehlen nichts aus. */
+    private fun mitVerschwundenen(handy: Handyseite, staende: Map<String, Stand>): Map<String, Stand> = if (handy.fehler.isNotEmpty()) staende else
+        staende.mapValues { (pfad, s) -> if (!s.handyWeg && s.handyGroesse != Stand.AUSSTEHEND && pfad !in handy.alle) s.copy(handyWeg = true, erneut = false) else s }
 
     private fun kandidaten(staende: Map<String, Stand>): Set<String>? {
         val marke = gedaechtnis.marke ?: return null
@@ -196,6 +215,8 @@ class Abgleich(
             val h = nachPfad[t.pfad]
             if (h == null || h.groesse != t.groesse || h.zeit != t.zeit) gedaechtnis.vergissTeil(t.pfad)
         }
+        // Auf dem Handy wird nichts fortgesetzt: Was hier noch liegt, stammt von einem abgebrochenen Lauf.
+        handyablage?.run { dateinamen(Namen.TEILE).filter(Namen::istTeil).forEach(::entferneTeil) }
         mitZiel { z -> z.dateinamen(Namen.TEILE).filter { Namen.istTeil(it) && it !in behalten }.forEach { t ->
             // Hält das NAS nach einem Abriss noch eine Teildatei fest, räumt der nächste Lauf sie weg.
             try { z.entferneTeil(t) } catch (x: Fehler) { if (x.art.laufweit && x.art != Fehlerart.KEIN_SCHREIBRECHT) throw x }
@@ -204,50 +225,54 @@ class Abgleich(
 
     // ---- Inhalt entscheiden lassen ----
 
-    /** Löst alle Fälle auf, in denen erst der Inhalt zeigt, was zu tun ist. */
-    private fun klaere(plan: Plan, nas: Map<String, Eintrag>): Pair<List<Schritt.Neu>, List<Schritt.Ersetzen>> {
-        val neu = ConcurrentLinkedQueue<Schritt.Neu>()
-        val ersetzen = ConcurrentLinkedQueue<Schritt.Ersetzen>()
+    /** Löst alle Fälle auf, in denen erst der Inhalt zeigt, was zu tun ist. Übrig bleibt, was übertragen wird. */
+    private fun klaere(planer: Planer, plan: Plan): List<Schritt.Uebertragung> {
+        val ergebnis = ConcurrentLinkedQueue<Schritt.Uebertragung>()
         val fragen = ArrayList<Schritt>()
-        fun ordneEin(s: Schritt, frage: (Schritt) -> Unit) = when (s) {
-            is Schritt.Neu -> neu.add(s)
-            is Schritt.Ersetzen -> ersetzen.add(s)
-            is Schritt.Auslassen -> meldungen.add(s.meldung)
-            else -> { frage(s); true }
+        fun nimm(p: Plan, frage: (Schritt) -> Unit) {
+            // Erst merken, dann handeln: Nach einem Abbruch müssen die Namen nach einem Konflikt noch bekannt sein.
+            gedaechtnis.merke(p.staende)
+            meldungen += p.meldungen
+            for (s in p.schritte) when (s) {
+                is Schritt.Uebertragung -> ergebnis += s
+                is Schritt.Auslassen -> meldungen += s.meldung
+                else -> frage(s)
+            }
         }
-        plan.schritte.forEach { s -> ordneEin(s) { fragen += it } }
+        nimm(plan) { fragen += it }
 
         val fertig = AtomicInteger()
         fun klaereEinen(z: Ziel, s: Schritt) {
             when (s) {
-                is Schritt.Vergleichen -> uebernimmWennGleich(z, s.handy, s.nas)
+                is Schritt.Vergleichen -> when {
+                    s.stand == null -> uebernimmWennGleich(z, s.handy, s.nas)
+                    else -> uebernimmWennGleich(z, s.handy, s.nas) { nimm(planer.konflikt(s.handy, s.nas, s.stand)) { } }
+                }
                 is Schritt.Nachrechnen -> {
-                    val sha = pruefsumme(s.handy)
-                    if (sha == null) meldungen += geaendertWaehrenddessen(s.handy)
-                    else if (sha != s.stand.sha) ordneEin(geaendert(s.handy, s.nas, s.stand)) { klaereEinen(z, it) }
-                    else {
-                        val stand = s.stand.copy(handyZeit = s.handy.zeit)
-                        gedaechtnis.merke(listOf(stand))
-                        val nachher = plane(listOf(s.handy), nas, mapOf(stand.pfad to stand))
-                        gedaechtnis.merke(nachher.staende); meldungen += nachher.meldungen
-                        nachher.schritte.forEach { ordneEin(it) { } }
-                    }
+                    val handyAnders = if (s.amHandy) (pruefsumme(s.handy) ?: return meldungen.plusAssign(geaendertWaehrenddessen(s.handy))) != s.stand.sha else s.handy.groesse != s.stand.handyGroesse
+                    val nasAnders = when { s.nas == null -> null; s.amNas -> pruefsumme(z, s.nas.pfad) != s.stand.sha; else -> s.nas.groesse != s.stand.nasGroesse }
+                    val stand = s.stand.copy(
+                        handyZeit = if (s.amHandy && !handyAnders) s.handy.zeit else s.stand.handyZeit,
+                        nasZeit = if (s.amNas && nasAnders == false) s.nas!!.zeit else s.stand.nasZeit,
+                    )
+                    if (stand != s.stand) gedaechtnis.merke(listOf(stand))
+                    nimm(planer.nachrechnen(s, stand, handyAnders, nasAnders)) { klaereEinen(z, it) }
                 }
                 else -> Unit
             }
         }
-        verteile(fragen, takt.verbindungen, { it.handy.pfad }) { z, s ->
+        verteile(fragen, takt.verbindungen, { it.datei.pfad }) { z, s ->
             klaereEinen(z, s)
-            melde(Fortschritt(Phase.PRUEFEN, fertig.incrementAndGet(), fragen.size, datei = s.handy.pfad))
+            melde(Fortschritt(Phase.PRUEFEN, fertig.incrementAndGet(), fragen.size, datei = s.datei.pfad))
         }
-        return neu.toList() to ersetzen.toList()
+        return ergebnis.toList()
     }
 
-    private fun uebernimmWennGleich(z: Ziel, h: Eintrag, n: Eintrag): Boolean {
+    private fun uebernimmWennGleich(z: Ziel, h: Eintrag, n: Eintrag, sonst: () -> Unit = { meldungen += Meldung(h.pfad, Meldungsart.BELEGT, nameBelegt(richtung)) }): Boolean {
         val sha = gleicherInhalt(z, h, n.pfad)
         when {
             quelle.eintrag(h.pfad) != h -> meldungen += geaendertWaehrenddessen(h)
-            sha == null -> meldungen += belegt(h)
+            sha == null -> sonst()
             else -> {
                 gedaechtnis.merke(listOf(Stand(h.pfad, h.groesse, h.zeit, n.pfad, n.groesse, n.zeit, sha)))
                 uebernommen.incrementAndGet()
@@ -292,13 +317,13 @@ class Abgleich(
     }
     private var ersetzenFreigegeben = false
 
-    private fun uebertrageAlle(schritte: List<Schritt>) {
-        val gesamtBytes = schritte.sumOf { it.handy.groesse }
+    private fun uebertrageAlle(schritte: List<Schritt.Uebertragung>) {
+        val gesamtBytes = schritte.sumOf { it.datei.groesse }
         val fertig = AtomicInteger()
         val unterwegs = AtomicLong()
-        val jeOrdner = schritte.groupingBy { obersterOrdner(it.handy.pfad) }.eachCount()
-        val fertigJe = jeOrdner.mapValues { AtomicInteger() }
-        fun ordner() = jeOrdner.map { (name, n) -> Ordnerstand(name, n, n - fertigJe.getValue(name).get()) }
+        class Zaehler(val gesamt: Int, hoch: Int) { val hoch = AtomicInteger(hoch); val runter = AtomicInteger(gesamt - hoch) }
+        val jeOrdner = schritte.groupBy { obersterOrdner(it.datei.pfad) }.mapValues { (_, l) -> Zaehler(l.size, l.count { !it.zumHandy }) }
+        fun ordner() = jeOrdner.map { (name, n) -> Ordnerstand(name, n.gesamt, n.hoch.get(), n.runter.get()) }
         val ordner = AtomicReference(ordner())
         val tempo = Tempomesser()
         fun stand(h: Eintrag?) {
@@ -306,29 +331,39 @@ class Abgleich(
             melde(Fortschritt(Phase.UEBERTRAGEN, fertig.get(), schritte.size, b, gesamtBytes, h?.pfad ?: "", h?.groesse ?: 0, tempo.melde(b - fortgesetzt.get()), ordner.get()))
         }
         if (schritte.isNotEmpty()) stand(null)
-        if (schritte.isNotEmpty()) mitZiel { it.ordnerAnlegen(Namen.TEILE) }
-        fun tu(z: Ziel, s: Schritt) {
+        val (runter, hoch) = schritte.partition { it.zumHandy }
+        if (hoch.isNotEmpty()) mitZiel { it.ordnerAnlegen(Namen.TEILE) }
+        fun tu(z: Ziel, s: Schritt.Uebertragung) {
             var davon = 0L
             var ok = false
             val da = try {
-                uebertrage(z, s) { davon += it; unterwegs.addAndGet(it); stand(s.handy) }.also { ok = true }
+                when (s) {
+                    is Schritt.Neu -> uebertrage(z, s, s.handy) { davon += it; unterwegs.addAndGet(it); stand(s.datei) }
+                    is Schritt.Ersetzen -> uebertrage(z, s, s.handy) { davon += it; unterwegs.addAndGet(it); stand(s.datei) }
+                    is Schritt.Holen -> hole(z, s, s.nas, s.pfad) { davon += it; unterwegs.addAndGet(it); stand(s.datei) }
+                    is Schritt.HolenErsetzen -> hole(z, s, s.nas, s.handy.pfad) { davon += it; unterwegs.addAndGet(it); stand(s.datei) }
+                }.also { ok = true }
             } finally {
                 if (!ok) unterwegs.addAndGet(-davon)
             }
-            if (da) { fertig.incrementAndGet(); fertigJe.getValue(obersterOrdner(s.handy.pfad)).incrementAndGet(); ordner.set(ordner()) }
-            stand(s.handy)
+            if (da) { fertig.incrementAndGet(); jeOrdner.getValue(obersterOrdner(s.datei.pfad)).run { if (s.zumHandy) this.runter else this.hoch }.decrementAndGet(); ordner.set(ordner()) }
+            stand(s.datei)
         }
-        val (gross, klein) = schritte.partition { it.handy.groesse >= takt.grossAb }
-        // Fotos zuerst, Neuestes zuletzt: Eine gerade erst geschriebene Datei hat so Zeit, fertig zu werden.
-        verteile(klein.sortedBy { it.handy.zeit }, takt.verbindungen, { it.handy.pfad }, ::tu)
-        verteile(gross.sortedBy { it.handy.zeit }, 1, { it.handy.pfad }, ::tu)
+        fun alle(s: List<Schritt.Uebertragung>) {
+            val (gross, klein) = s.partition { it.datei.groesse >= takt.grossAb }
+            // Fotos zuerst, Neuestes zuletzt: Eine gerade erst geschriebene Datei hat so Zeit, fertig zu werden.
+            verteile(klein.sortedBy { it.datei.zeit }, takt.verbindungen, { it.datei.pfad }, ::tu)
+            verteile(gross.sortedBy { it.datei.zeit }, 1, { it.datei.pfad }, ::tu)
+        }
+        // Erst sichern, dann holen: Ist das Handy voll, liegt dann schon alles Neue auf dem NAS.
+        alle(hoch)
+        if (runter.isNotEmpty()) { handyablage!!.ordnerAnlegen(Namen.TEILE); alle(runter) }
     }
 
     private fun geaendertWaehrenddessen(h: Eintrag) = Meldung(h.pfad, Meldungsart.UEBERSPRUNGEN, "Die Datei wurde gerade geschrieben oder geändert. Der nächste Abgleich versucht es erneut")
 
     /** Gibt zurück, ob die Datei danach auf dem NAS liegt. Sonst nennt eine Meldung den Grund. */
-    private fun uebertrage(z: Ziel, s: Schritt, fortschritt: (Long) -> Unit): Boolean {
-        val h = s.handy
+    private fun uebertrage(z: Ziel, s: Schritt.Uebertragung, h: Eintrag, fortschritt: (Long) -> Unit): Boolean {
         if (!istRuhig(h)) { meldungen += geaendertWaehrenddessen(h); return false }
         val gross = h.groesse >= takt.grossAb
         val angefangen = if (gross) gedaechtnis.teile().find { it.pfad == h.pfad && it.groesse == h.groesse && it.zeit == h.zeit } else null
@@ -355,12 +390,12 @@ class Abgleich(
                             gedaechtnis.merke(listOf(Stand(h.pfad, h.groesse, h.zeit, s.nas.pfad, s.nas.groesse, s.nas.zeit, alt)))
                             uebernommen.incrementAndGet(); gedaechtnis.vergissTeil(h.pfad); return true
                         }
-                        else -> { meldungen += belegt(h, "Die Datei wurde auf dem Handy und auf dem NAS geändert. Die Fassung auf dem NAS bleibt"); gedaechtnis.vergissTeil(h.pfad); return false }
+                        else -> { meldungen += Meldung(h.pfad, Meldungsart.BELEGT, BEIDE_GEAENDERT_NAS_BLEIBT); if (richtung.runter) gedaechtnis.merke(listOf(s.stand.copy(nasZeit = 0))); gedaechtnis.vergissTeil(h.pfad); return false }
                     }
                     if (!ersetzenFreigegeben) gedaechtnis.merkeErsetzung(uhr())
                     s.nas.pfad.also { teil.fertig(it, true) }
                 }
-                else -> Namen.zielPfad(h.pfad).also {
+                else -> (s as Schritt.Neu).ziel.also {
                     legeOrdnerAn(z, ordnerVon(it))
                     try { teil.fertig(it, false) } catch (x: Fehler) {
                         // Ging nur die Antwort auf das Umbenennen verloren, liegt die Datei schon richtig da.
@@ -375,11 +410,8 @@ class Abgleich(
             behalten = true
             gedaechtnis.merke(listOf(Stand(h.pfad, h.groesse, h.zeit, ziel, groesse, zeit, sha)))
             if (gross) gedaechtnis.vergissTeil(h.pfad)
-            if (s is Schritt.Ersetzen && ersetzenFreigegeben) synchronized(this) { gedaechtnis.freigegebeneErsetzungen-- }
-            val m = Meldung(h.pfad, if (s is Schritt.Ersetzen) Meldungsart.ERSETZT else Meldungsart.UEBERTRAGEN)
-            meldungen += m
-            dateien.incrementAndGet(); bytes.addAndGet(h.groesse)
-            angekommen(m, h.groesse)
+            if (s is Schritt.Ersetzen && s.konflikt) meldungen += Meldung(h.pfad, Meldungsart.KONFLIKT, "Auf beiden Seiten geändert. Es gilt die Fassung vom Handy, die vom NAS liegt dort im Ordner $fassungen")
+            verbuche(h.pfad, if (s is Schritt.Ersetzen) Meldungsart.ERSETZT else Meldungsart.UEBERTRAGEN, h.groesse)
             return true
         } catch (x: Throwable) {
             // Nur ein Abriss oder Abbruch lässt eine große Teildatei liegen, damit es dort weitergeht.
@@ -389,6 +421,100 @@ class Abgleich(
         } finally {
             if (!behalten) leise { teil.verwirf() }
             leise { teil.close() }
+        }
+    }
+
+    private fun verbuche(pfad: String, art: Meldungsart, groesse: Long) {
+        if ((art == Meldungsart.ERSETZT || art == Meldungsart.HANDY_ERSETZT) && ersetzenFreigegeben) synchronized(this) { gedaechtnis.freigegebeneErsetzungen-- }
+        val m = Meldung(pfad, art)
+        meldungen += m
+        dateien.incrementAndGet(); bytes.addAndGet(groesse)
+        if (art.zumHandy) geholt.incrementAndGet()
+        angekommen(m, groesse)
+    }
+
+    /**
+     * Holt [n] vom NAS und legt es auf dem Handy unter [pfad] ab. Gibt zurück, ob die Datei danach dort liegt, sonst nennt eine Meldung den Grund.
+     * Ein Abbruch lässt höchstens eine Teildatei zurück. Was unter dem endgültigen Namen liegt, ist immer ganz alt oder ganz neu.
+     */
+    private fun hole(z: Ziel, s: Schritt.Uebertragung, n: Eintrag, pfad: String, fortschritt: (Long) -> Unit): Boolean {
+        val ort = handyablage!!
+        val alt = s as? Schritt.HolenErsetzen
+        fun nichtRuhig(): Boolean { meldungen += Meldung(pfad, Meldungsart.UEBERSPRUNGEN, "Die Datei auf dem NAS wurde gerade geschrieben oder geändert. Der nächste Abgleich versucht es erneut"); return false }
+        if (!istRuhig(n) { z.eintrag(n.pfad)?.copy(pfad = n.pfad) }) return nichtRuhig()
+        // Beim Ersetzen liegt die bisherige Fassung zusätzlich im Aufbewahrungsordner.
+        val noetig = n.groesse + (alt?.handy?.groesse ?: 0) + takt.reserveHandy
+        ort.freierPlatz().let { if (it < noetig) throw Fehler(Fehlerart.PLATZ_HANDY, "für ${pfad.substringAfterLast('/')} fehlen ${(noetig - it + 999_999) / 1_000_000} MB") }
+        val teil = ort.teildatei(Namen.teilName(pfad), false, 1)
+        var fertig = false
+        try {
+            val md = sha256()
+            var position = 0L
+            z.lies(n.pfad, stopp) { b, anzahl ->
+                md.update(b, 0, anzahl); teil.schreibe(position, b, anzahl) {}; position += anzahl; fortschritt(anzahl.toLong())
+            }
+            teil.warte()
+            val sha = md.digest().hex()
+            if (position != n.groesse || z.eintrag(n.pfad)?.copy(pfad = n.pfad) != n) return nichtRuhig()
+            if (teil.stand().first != n.groesse || pruefsumme(teil) != sha) throw Fehler(Fehlerart.DATEI, "die Kopie auf dem Handy weicht vom Original ab")
+            teil.setzeZeit(n.zeit)
+            val (groesse, zeit) = teil.stand()
+            val ziel: String
+            if (alt != null) {
+                if (!bewahreAufHandy(ort, alt)) return false
+                if (!ersetzenFreigegeben) gedaechtnis.merkeErsetzung(uhr())
+                ziel = pfad
+                teil.fertig(ziel, true)
+            } else {
+                val ordner = ordnerAufHandy.computeIfAbsent(ordnerVon(pfad), ort::ordner)
+                ziel = (if (ordner.isEmpty()) "" else "$ordner/") + pfad.substringAfterLast('/')
+                teil.fertig(ziel, false)
+            }
+            fertig = true
+            gedaechtnis.merke(listOf(Stand(ziel, groesse, zeit, n.pfad, n.groesse, n.zeit, sha)))
+            ort.angekommen(ziel)
+            if (alt?.konflikt == true) meldungen += Meldung(ziel, Meldungsart.KONFLIKT, "Auf beiden Seiten geändert. Es gilt die Fassung vom NAS, die vom Handy liegt dort im Ordner $fassungen")
+            verbuche(ziel, if (alt != null) Meldungsart.HANDY_ERSETZT else Meldungsart.GEHOLT, n.groesse)
+            return true
+        } finally {
+            if (!fertig) leise { teil.verwirf() }
+            leise { teil.close() }
+        }
+    }
+    private val ordnerAufHandy = ConcurrentHashMap<String, String>()
+
+    /** Legt eine geprüfte Kopie der bisherigen Fassung auf dem Handy ab. false, wenn dort inzwischen etwas anderes liegt als erwartet. */
+    private fun bewahreAufHandy(ort: Handyablage, s: Schritt.HolenErsetzen): Boolean {
+        val h = s.handy
+        if (!istRuhig(h)) { meldungen += geaendertWaehrenddessen(h); return false }
+        val kopie = ort.teildatei(Namen.teilName(ALT + h.pfad), false, 1)
+        var fertig = false
+        try {
+            val md = sha256()
+            var position = 0L
+            vomHandy(h.pfad).use { ein ->
+                val puffer = ByteArray(kopie.block)
+                while (true) { haltAn(); val n = ein.hole(puffer); if (n == 0) break; md.update(puffer, 0, n); kopie.schreibe(position, puffer, n) {}; position += n }
+            }
+            kopie.warte()
+            val sha = md.digest().hex()
+            if (!s.konflikt && sha != s.stand.sha) {
+                meldungen += Meldung(h.pfad, Meldungsart.BELEGT, "Die Datei wurde auf dem Handy und auf dem NAS geändert. Die Fassung auf dem Handy bleibt")
+                // Größe und Zeit haben das nicht gezeigt. Ohne bekannte Zeit rechnet der nächste Abgleich nach und wendet die Regel für Konflikte an.
+                gedaechtnis.merke(listOf(s.stand.copy(handyZeit = 0)))
+                return false
+            }
+            if (pruefsumme(kopie) != sha) throw Fehler(Fehlerart.DATEI, "die bisherige Fassung ließ sich auf dem Handy nicht aufbewahren")
+            kopie.setzeZeit(h.zeit)
+            val ziel = "$fassungen/${h.pfad}"
+            ort.ordner(ordnerVon(ziel))
+            kopie.fertig(ziel, false)
+            fertig = true
+            if (quelle.eintrag(h.pfad) != h) { meldungen += geaendertWaehrenddessen(h); return false }
+            return true
+        } finally {
+            if (!fertig) leise { kopie.verwirf() }
+            leise { kopie.close() }
         }
     }
 
@@ -442,7 +568,7 @@ class Abgleich(
      * Ist es nicht die Fassung, die die App dort abgelegt hat, entsteht keine Kopie.
      */
     private fun bewahreAuf(z: Ziel, s: Schritt.Ersetzen): String {
-        val kopie = z.teildatei(Namen.teilName("alt/" + s.handy.pfad), false, takt.vorausKlein)
+        val kopie = z.teildatei(Namen.teilName(ALT + s.handy.pfad), false, takt.vorausKlein)
         var fertig = false
         try {
             val md = sha256()
@@ -450,7 +576,8 @@ class Abgleich(
             z.lies(s.nas.pfad, stopp) { b, n -> md.update(b, 0, n); kopie.schreibe(position, b, n) {}; position += n }
             kopie.warte()
             val sha = md.digest().hex()
-            if (sha != s.stand.sha) return sha
+            // Bei einem Konflikt ist hier eine unbekannte Fassung zu erwarten. Aufbewahrt wird sie genauso.
+            if (!s.konflikt && sha != s.stand.sha) return sha
             if (pruefsumme(kopie) != sha) throw Fehler(Fehlerart.DATEI, "die bisherige Fassung ließ sich nicht aufbewahren")
             kopie.setzeZeit(s.nas.zeit)
             val ziel = "$fassungen/${s.nas.pfad}"
@@ -460,7 +587,7 @@ class Abgleich(
                 if (x.art != Fehlerart.NAME_BELEGT || pruefsumme(z, ziel) != sha) throw x
             }
             if (z.eintrag(s.nas.pfad).let { it?.groesse != s.nas.groesse || it.zeit != s.nas.zeit }) return "geändert"
-            return sha
+            return s.stand.sha
         } finally {
             if (!fertig) leise { kopie.verwirf() }
             leise { kopie.close() }
@@ -469,14 +596,14 @@ class Abgleich(
     private val fassungen by lazy { Namen.FASSUNGEN + "/" + STEMPEL.format(Instant.ofEpochMilli(uhr()).atZone(ZoneId.systemDefault())) + "_" + "%04x".format(Random.nextInt(0x10000)) }
 
     /** Wartet bei einer eben erst geschriebenen Datei ab, ob sie sich noch ändert. */
-    private fun istRuhig(h: Eintrag): Boolean {
+    private fun istRuhig(h: Eintrag, jetzt: () -> Eintrag? = { quelle.eintrag(h.pfad) }): Boolean {
         while (true) {
             val alter = uhr() - h.zeit
             if (alter !in 0 until takt.ruhezeitMs) break
             haltAn()
             Thread.sleep(minOf(200, takt.ruhezeitMs - alter))
         }
-        return quelle.eintrag(h.pfad) == h
+        return jetzt() == h
     }
 
     // ---- Werkzeug ----
@@ -551,6 +678,8 @@ class Abgleich(
     }
 
     companion object {
+        /** Kein Dateipfad enthält dieses Zeichen. Ein Ordner des Nutzers kann deshalb nie zum selben Namen führen. */
+        private const val ALT = "alt\u0000"
         private const val TAG_MS = 24 * 3_600_000L
         private val NEU_VERBINDEN = setOf(Fehlerart.VERBINDUNG_WEG, Fehlerart.NICHT_ERREICHBAR)
         private val STEMPEL = DateTimeFormatter.ofPattern("yyyy-MM-dd_HH-mm-ss")
@@ -593,12 +722,13 @@ class Abgleich(
 private inline fun leise(tu: () -> Unit) { try { tu() } catch (_: Exception) { } }
 
 /** Dateien auf dem Handy, die noch nicht abgeglichen sind. Fragt das NAS nicht. */
-fun nichtUebertragen(liste: Auflistung, filter: List<Filter>, staende: List<Stand>): Int = ordnerstaende(liste, filter, staende).sumOf { it.offen }
+fun nichtUebertragen(liste: Auflistung, filter: List<Filter>, staende: List<Stand>, richtung: Richtung = Richtung.ZUM_NAS): Int = ordnerstaende(liste, filter, staende, richtung).sumOf { it.offen }
 
 /** Je Ordner der obersten Ebene: wie viele Dateien dazugehören und wie viele davon noch nicht abgeglichen sind. */
-fun ordnerstaende(liste: Auflistung, filter: List<Filter>, staende: List<Stand>): List<Ordnerstand> {
+fun ordnerstaende(liste: Auflistung, filter: List<Filter>, staende: List<Stand>, richtung: Richtung = Richtung.ZUM_NAS): List<Ordnerstand> {
     val s = staende.associateBy { it.pfad }
     return liste.dateien.filter { it.pfad !in liste.unfertig && !Namen.handyPfadAuslassen(it.pfad) && filter.erlaubt(it.pfad) }.groupBy { obersterOrdner(it.pfad) }.map { (name, d) ->
-        Ordnerstand(name, d.size, d.count { h -> s[h.pfad].let { it == null || it.erneut || it.handyGroesse != h.groesse || !zeitGleich(it.handyZeit, h.zeit) } })
+        // Geht nichts zum NAS, steht auch nichts dafür aus. Ob das NAS Neues hat, weiß das Handy nicht.
+        Ordnerstand(name, d.size, if (!richtung.hoch) 0 else d.count { h -> s[h.pfad].let { it == null || it.erneut || it.handyGroesse != h.groesse || !zeitGleich(it.handyZeit, h.zeit) } })
     }
 }
