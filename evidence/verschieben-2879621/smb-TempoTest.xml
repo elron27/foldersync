@@ -1,0 +1,10 @@
+<?xml version='1.0' encoding='UTF-8'?>
+<testsuite name="de.fotoabgleich.smb.TempoTest" tests="2" skipped="2" failures="0" errors="0" timestamp="2027-01-02T12:29:19.435Z" hostname="vm" time="0.006">
+  <properties />
+  <testcase name="messen()" classname="de.fotoabgleich.smb.TempoTest" time="0.0">
+    <skipped />
+  </testcase>
+  <testcase name="fotos()" classname="de.fotoabgleich.smb.TempoTest" time="0.0">
+    <skipped />
+  </testcase>
+  </testsuite>
