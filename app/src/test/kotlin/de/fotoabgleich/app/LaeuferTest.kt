@@ -180,6 +180,39 @@ class LaeuferTest : AppTest() {
     @Test fun SR_25b5b7_AK_y8r0_Start_im_gewaehlten_WLAN() { val a = stuendlich { it.copy(wlans = setOf("A")) }; imWlan(name = "A"); assertEquals(listOf(a), faellige()) }
     @Test fun SR_2e0c93_AK_bdkm_kein_Start_ohne_Laden() { stuendlich { it.copy(nurBeimLaden = true) }; assertEquals(emptyList(), faellige(laedt = false)) }
     @Test fun SR_2e0c93_AK_zdvd_Start_beim_Laden() { val a = stuendlich { it.copy(nurBeimLaden = true) }; assertEquals(listOf(a), faellige(laedt = true)) }
+    // Ob Android nach dem Anstecken wirklich weckt, zeigt erst der Test am Handy.
+    private fun strom(an: Boolean, prozent: Int = 50) { app.strom.lies = { an to prozent } }
+    private fun beimLaden(): Long { strom(false); foto("A", "a.jpg"); return paar("A", Zeitplan.BeimLaden) }
+    @Test fun SR_3c70f8_AK_qm41_Anstecken_startet_den_Abgleich() { val a = beimLaden(); strom(true); nachPlan(); assertEquals(listOf("a.jpg"), amNas("A")); assertEquals(Anlass.ZEITPLAN, app.ablage.letzterLauf(a)!!.anlass) }
+    @Test fun SR_3c70f8_AK_k2gm_ohne_Ladegeraet_kein_Start() { beimLaden(); assertEquals(emptyList(), faellige()); jetzt += 30 * STUNDE; assertEquals(emptyList(), faellige()) }
+    @Test fun SR_3c70f8_AK_ywxv_am_selben_Ladegeraet_kein_zweiter_Start() {
+        val a = beimLaden(); strom(true); nachPlan(); repeat(22) { jetzt += STUNDE; assertEquals(emptyList(), faellige(laedt = true)) }
+        // Nach fast einem Tag am Strom ist er wieder an der Reihe.
+        jetzt += STUNDE; assertEquals(listOf(a), faellige(laedt = true))
+    }
+    @Test fun SR_3c70f8_AK_c4xm_kommt_das_WLAN_spaeter_startet_er_dann() {
+        val a = beimLaden(); strom(true); imWlan(NetworkCapabilities.TRANSPORT_CELLULAR); assertEquals(emptyList(), app.laeufer.faellige(wlan, true))
+        jetzt += STUNDE; imWlan(); assertEquals(listOf(a), faellige())
+    }
+    @Test fun SR_3c70f8_AK_t73m_erneutes_Anstecken_startet_erneut() {
+        val a = beimLaden(); strom(true); nachPlan(); jetzt += STUNDE; strom(false); assertEquals(emptyList(), faellige()); jetzt += STUNDE; strom(true); assertEquals(listOf(a), faellige())
+        // Auch wenn die App das Abstecken nicht mitbekommen hat.
+        nachPlan(); jetzt += STUNDE; strom(true, 40); assertEquals(listOf(a), faellige())
+    }
+    @Test fun `beim Laden unterbrochen geht es weiter, bei ausgeschaltetem NAS nach drei Stunden`() {
+        val a = beimLaden(); strom(true); var n = 0; app.laeufer.laufeFaellige(wlan, true) { n++ > 2 }; assertEquals(Ablage.TEXT_UNTERBROCHEN, letzter(a)!!.text); assertEquals(listOf(a), faellige())
+        nasAus(); nachPlan(); jetzt += STUNDE; assertEquals(emptyList(), faellige()); jetzt += STUNDE; assertEquals(emptyList(), faellige()); jetzt += STUNDE; assertEquals(listOf(a), faellige())
+    }
+    @Test fun `der Abgleich beim Laden meldet keine ausgebliebenen Termine, warnt aber nach sieben Tagen`() {
+        val a = beimLaden(); jetzt += 8 * 24 * STUNDE; assertEquals(emptyList(), app.laeufer.ausgeblieben(app.ablage.paar(a)!!))
+        assertTrue(de.fotoabgleich.kern.warnungFaellig(jetzt, null, app.ablage.paar(a)!!.zeitplanSeit))
+    }
+    @Test fun `ein Auftrag mit altem Takt wird ersetzt, ein passender bleibt`() {
+        val js = app.getSystemService(JobScheduler::class.java); paar("A", Zeitplan.BeimLaden)
+        js.schedule(android.app.job.JobInfo.Builder(Plan.LADEN, android.content.ComponentName(app, AbgleichDienst::class.java)).setPeriodic(STUNDE).setPersisted(true).build())
+        Plan.richteEin(app); val neu = js.getPendingJob(Plan.LADEN)!!; assertEquals(STUNDE / 4, neu.intervalMillis); assertTrue(neu.isRequireCharging)
+        Plan.richteEin(app); assertTrue(neu === js.getPendingJob(Plan.LADEN))
+    }
     @Test fun `ohne bestaetigte Vorschau startet kein Zeitplan`() { paar("A", Zeitplan.Stuendlich, bestaetigt = false); jetzt += STUNDE; assertEquals(emptyList(), faellige()) }
     @Test fun SR_e9634b_AK_xbfb_faellige_Vollpruefung_laeuft_sobald_das_Handy_laedt() {
         val a = paar("A", Zeitplan.Taeglich(LocalTime.MIDNIGHT)); app.laeufer.zone = { java.time.ZoneOffset.UTC }

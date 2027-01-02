@@ -280,6 +280,6 @@ private fun LazyListScope.fuss(weg: Weg, l: Lage, fehler: Boolean, zeilen: List<
         }
         zeile { Verweis(if (l.bereit.any { it.richtung.runter }) "Verlauf: was übertragen wurde" else "Verlauf: was gesichert wurde") { weg.zu(Seite.Protokoll(null)) } }
     }
-    if (stoerung != null && l.paare.any { it.id == stoerung.paarId && it.zeitplan != null }) item { Absatz("Die App versucht es nach Zeitplan von selbst erneut."); Spacer(Modifier.padding(6.dp)) }
+    if (stoerung != null && l.paare.any { it.id == stoerung.paarId && it.zeitplan != null }) item { Absatz("Die App versucht es von selbst erneut."); Spacer(Modifier.padding(6.dp)) }
 }
 private val VERBINDUNG = setOf(Fehlerart.NICHT_ERREICHBAR, Fehlerart.VERBINDUNG_WEG, Fehlerart.ANMELDUNG, Fehlerart.FREIGABE, Fehlerart.NUR_SMB1, Fehlerart.PASSWORT_FEHLT)

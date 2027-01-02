@@ -44,7 +44,7 @@ import de.fotoabgleich.kern.Zeitplan
 import de.fotoabgleich.kern.obersterOrdner
 import java.util.concurrent.atomic.AtomicBoolean
 
-fun Zeitplan?.text() = when (this) { null -> "nur von Hand"; Zeitplan.Stuendlich -> "stündlich"; is Zeitplan.Taeglich -> "täglich um $uhrzeit Uhr" }
+fun Zeitplan?.text() = when (this) { null -> "nur von Hand"; Zeitplan.BeimLaden -> "beim Anstecken"; Zeitplan.Stuendlich -> "stündlich"; is Zeitplan.Taeglich -> "täglich um $uhrzeit Uhr" }
 fun Konfliktregel.text() = when (this) { Konfliktregel.BEIDE_BEHALTEN -> "Beide Fassungen behalten"; Konfliktregel.NAS_GEWINNT -> "Die Fassung vom NAS gilt"; Konfliktregel.HANDY_GEWINNT -> "Die Fassung vom Handy gilt" }
 fun nasText(k: Konto?, ordner: String) = listOfNotNull(k?.freigabe ?: "?", ordner.ifEmpty { null }).joinToString("/")
 fun handyText(pfad: String): String = pfad.removePrefix(android.os.Environment.getExternalStorageDirectory().path).trim('/').ifEmpty { "Interner Speicher" }
@@ -140,7 +140,7 @@ class Starter(private val app: FotoApp) {
             zeile { Zeile("Richtung", p.richtung.text) }
             if (p.richtung == Richtung.BEIDE) zeile { Zeile("Auf beiden Seiten geändert", p.konfliktregel.text()) }
             zeile { Zeile("Löschungen", loeschenText(p)) }
-            zeile { Zeile("Zeitplan", p.zeitplan.text() + (if (p.zeitplan != null && p.nurBeimLaden) ", nur beim Laden" else "") + (if (p.zeitplan != null && p.wlans.isNotEmpty()) ", nur im WLAN ${p.wlans.joinToString(" oder ")}" else "")) }
+            zeile { Zeile("Automatisch", p.zeitplan.text() + (if (p.zeitplan != null && p.nurBeimLaden) ", nur beim Laden" else "") + (if (p.zeitplan != null && p.wlans.isNotEmpty()) ", nur im WLAN ${p.wlans.joinToString(" oder ")}" else "")) }
         }
         item { Knoepfe { Nebenknopf("Ordnerpaar löschen", !laeuft) { loeschen = true } } }
     }

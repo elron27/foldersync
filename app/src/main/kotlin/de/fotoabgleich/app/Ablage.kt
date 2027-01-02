@@ -64,7 +64,7 @@ data class Ordnerpaar(
     fun fuerKern() = Paar(kennung, filter, grosseVideosPruefen, bestaetigt, richtung, konfliktregel, loeschen)
 }
 
-enum class Anlass(val text: String) { HAND("von Hand"), ZEITPLAN("nach Zeitplan") }
+enum class Anlass(val text: String) { HAND("von Hand"), ZEITPLAN("automatisch") }
 
 /** Ein Eintrag im Sync-Protokoll. [name] bleibt lesbar, auch wenn es das Ordnerpaar nicht mehr gibt. */
 data class Lauf(val id: Long, val paarId: Long, val name: String, val anlass: Anlass, val bericht: Bericht, /** Android hat den Lauf beendet, nicht der Nutzer. */ val unterbrochen: Boolean)
@@ -348,8 +348,8 @@ class Ablage(context: Context, name: String? = "fotoabgleich.db") : SQLiteOpenHe
         private fun JSONArray.texte() = List(length()) { getString(it) }
         private fun filterText(f: List<Filter>) = JSONArray(f.map { JSONObject(mapOf("art" to it.art.name, "wert" to it.wert, "aus" to it.ausschliessen)) }).toString()
         private fun filterAus(s: String) = JSONArray(s).let { a -> List(a.length()) { a.getJSONObject(it) } }.map { Filter(Filterart.valueOf(it.getString("art")), it.getString("wert"), it.getBoolean("aus")) }
-        private fun zeitplanText(z: Zeitplan?) = when (z) { null -> null; Zeitplan.Stuendlich -> "stuendlich"; is Zeitplan.Taeglich -> z.uhrzeit.toString() }
-        private fun zeitplanAus(s: String?) = when (s) { null -> null; "stuendlich" -> Zeitplan.Stuendlich; else -> Zeitplan.Taeglich(LocalTime.parse(s)) }
+        private fun zeitplanText(z: Zeitplan?) = when (z) { null -> null; Zeitplan.BeimLaden -> "laden"; Zeitplan.Stuendlich -> "stuendlich"; is Zeitplan.Taeglich -> z.uhrzeit.toString() }
+        private fun zeitplanAus(s: String?) = when (s) { null -> null; "laden" -> Zeitplan.BeimLaden; "stuendlich" -> Zeitplan.Stuendlich; else -> Zeitplan.Taeglich(LocalTime.parse(s)) }
     }
 }
 

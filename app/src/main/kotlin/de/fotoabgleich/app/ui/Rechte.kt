@@ -88,7 +88,7 @@ class Mangel(val titel: String, val text: String, val knopf: String, /** Ohne da
             "An diesen Tagen lief kein Abgleich nach Zeitplan:\n$text\nDas Handy war nicht im passenden WLAN, oder Android hat die App nicht geweckt." + if (istHonor()) " Auf Honor-Handys liegt das oft an der Einstellung App-Start." else "",
             "Einstellungen prüfen", { weg.zu(Seite.Hintergrund) }, "Ausblenden" to { app.ablage.merkeEinstellung(GESEHEN, "${System.currentTimeMillis()}") }, oben = 12.dp,
         )
-    } else if (c.akkuBeschraenkt()) Hinweis("Android schränkt die App im Hintergrund ein. Abgleiche nach Zeitplan können ausbleiben.", "Einschränkung aufheben", { c.akkuFreigeben() }, oben = 12.dp)
+    } else if (c.akkuBeschraenkt()) Hinweis("Android schränkt die App im Hintergrund ein. Automatische Abgleiche können ausbleiben.", "Einschränkung aufheben", { c.akkuFreigeben() }, oben = 12.dp)
 }
 private const val GESEHEN = "ausgeblieben_gesehen"
 
@@ -99,7 +99,7 @@ fun Context.akkuFreigeben() = paketseite(Settings.ACTION_REQUEST_IGNORE_BATTERY_
     @Suppress("UNUSED_EXPRESSION") weg.besuch
     val beschraenkt = c.akkuBeschraenkt()
     Rahmen("Abgleich im Hintergrund", weg, unten = { Hauptknopf("Fertig") { weg.zurueck() } }) {
-        item { Absatz("Damit der Zeitplan auch bei geschlossener App funktioniert, muss das Handy der App erlauben, im Hintergrund zu laufen.") }
+        item { Absatz("Damit der automatische Abgleich auch bei geschlossener App funktioniert, muss das Handy der App erlauben, im Hintergrund zu laufen.") }
         abschnitt("Akku-Nutzung")
         item { if (beschraenkt) { Fehlertext("Android schränkt die App zurzeit ein."); Knoepfe { Hauptknopf("Einschränkung aufheben") { c.akkuFreigeben() } } } else Absatz("Erledigt: Android schränkt die App nicht ein.") }
         if (istHonor()) {
@@ -124,6 +124,6 @@ fun Context.akkuFreigeben() = paketseite(Settings.ACTION_REQUEST_IGNORE_BATTERY_
     val frage = rememberRechte { weg.wiederDa() }
     when {
         !c.darf(ACCESS_FINE_LOCATION) -> Hinweis("Den Namen des WLANs verrät Android nur mit dem Standortrecht. Die App benutzt den Standort für nichts anderes.", "Recht erteilen", { frage(listOf(ACCESS_COARSE_LOCATION, ACCESS_FINE_LOCATION)) })
-        !c.darf(ACCESS_BACKGROUND_LOCATION) -> Hinweis("Für den Zeitplan braucht die App das Standortrecht auch im Hintergrund. Bitte „Immer zulassen“ wählen.", "Recht erteilen", { frage(listOf(ACCESS_BACKGROUND_LOCATION)) })
+        !c.darf(ACCESS_BACKGROUND_LOCATION) -> Hinweis("Für automatische Abgleiche braucht die App das Standortrecht auch im Hintergrund. Bitte „Immer zulassen“ wählen.", "Recht erteilen", { frage(listOf(ACCESS_BACKGROUND_LOCATION)) })
     }
 }

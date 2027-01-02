@@ -114,7 +114,7 @@ private fun uhrzeit(s: String): LocalTime? = try { LocalTime.parse(s.trim(), UHR
 @Composable fun PaarBearbeitenSeite(app: FotoApp, weg: Weg, id: Long?) {
     val geladen by app.lade(id) { a -> Triple(id?.let(a.ablage::paar), a.ablage.konten(), a.ablage.paare()) }
     val g = geladen ?: return
-    PaarFormular(app, weg, g.first ?: Ordnerpaar(kontoId = g.second.firstOrNull()?.id ?: 0), g.second)
+    PaarFormular(app, weg, g.first ?: Ordnerpaar(kontoId = g.second.firstOrNull()?.id ?: 0, zeitplan = Zeitplan.BeimLaden), g.second)
 }
 
 /** Die Unterseiten, zu denen die Wörter im Satz führen. */
@@ -167,7 +167,7 @@ private enum class Teil { HANDY, NAS, AUSWAHL, KONFLIKT, LOESCHEN, ZEITPLAN, WLA
         aktion.starte({
             val id = if (neu) app.laeufer.legeAn(fertig, nimm) else app.laeufer.aendere(fertig)
             Plan.richteEin(app)
-            val ersterPlan = alt.zeitplan == null && fertig.zeitplan != null
+            val ersterPlan = (neu || alt.zeitplan == null) && fertig.zeitplan != null
             Triple(id, ersterPlan, app.ablage.einstellung(ANLEITUNG) == null)
         }, { x -> ((x as? Fehler)?.art == Fehlerart.MARKER_FREMD).also { uebernehmen = it } }) { (id, ersterPlan, nieGezeigt) ->
             if (vorschau) weg.ersetze(Seite.Vorschau(id)) else weg.zurueck()
@@ -186,14 +186,15 @@ private enum class Teil { HANDY, NAS, AUSWAHL, KONFLIKT, LOESCHEN, ZEITPLAN, WLA
         Teil.ZEITPLAN -> return Rahmen("Wann abgleichen?", null, unten = { Hauptknopf("Übernehmen", !taeglich || uhrzeit(zeit) != null, tippen = zumSatz) }, zurueck = zumSatz) {
             gruppe {
                 zeile { Wahl("Nur von Hand", "Du startest jeden Abgleich selbst", p.zeitplan == null) { p = p.copy(zeitplan = null) } }
-                zeile { Wahl("Stündlich", null, p.zeitplan == Zeitplan.Stuendlich) { p = p.copy(zeitplan = Zeitplan.Stuendlich) } }
+                zeile { Wahl("Beim Laden", "Einmal, sobald das Handy am Ladegerät hängt und im WLAN ist. Von Hand geht es trotzdem jederzeit", p.zeitplan == Zeitplan.BeimLaden) { p = p.copy(zeitplan = Zeitplan.BeimLaden, nurBeimLaden = false) } }
                 zeile { Wahl("Täglich", "Die Uhrzeit ist ungefähr, denn Android verschiebt Arbeit im Hintergrund", taeglich) { p = p.copy(zeitplan = Zeitplan.Taeglich(uhrzeit(zeit) ?: LocalTime.of(20, 0))) } }
+                zeile { Wahl("Stündlich", null, p.zeitplan == Zeitplan.Stuendlich) { p = p.copy(zeitplan = Zeitplan.Stuendlich) } }
             }
             if (taeglich) item { Feld("Uhrzeit", zeit, "Zum Beispiel 20:00", fehler = uhrzeit(zeit) == null) { zeit = it } }
-            if (p.zeitplan != null) gruppe { zeile { Schalter("Nur beim Laden", "Sonst läuft der Zeitplan auch im Akkubetrieb", p.nurBeimLaden) { p = p.copy(nurBeimLaden = it) } } }
+            if (p.zeitplan is Zeitplan.MitTermin) gruppe { zeile { Schalter("Nur beim Laden", "Sonst läuft der Zeitplan auch im Akkubetrieb", p.nurBeimLaden) { p = p.copy(nurBeimLaden = it) } } }
         }
         Teil.WLAN -> return Rahmen("In welchem WLAN?", null, unten = { Hauptknopf("Übernehmen", !nurWlans || namen.isNotEmpty(), tippen = zumSatz) }, zurueck = zumSatz) {
-            item { Absatz("Die App überträgt nie über das Mobilfunknetz. Diese Auswahl gilt für den Zeitplan."); Spacer(Modifier.padding(6.dp)) }
+            item { Absatz("Die App überträgt nie über das Mobilfunknetz. Diese Auswahl gilt für automatische Abgleiche."); Spacer(Modifier.padding(6.dp)) }
             gruppe {
                 zeile { Wahl("In jedem WLAN", "Ausgenommen sind WLANs mit Volumenbegrenzung", !nurWlans) { nurWlans = false } }
                 zeile { Wahl("Nur in bestimmten WLANs", "Zum Beispiel nur zu Hause", nurWlans) { nurWlans = true } }
