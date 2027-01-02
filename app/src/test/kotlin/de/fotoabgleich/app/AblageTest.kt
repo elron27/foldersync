@@ -104,4 +104,13 @@ class AblageTest : AppTest() {
         assertFalse(app.ablage.loescheKonto(k)); app.ablage.loeschePaar(id); assertTrue(app.ablage.loescheKonto(k)); assertEquals(emptyList(), app.ablage.konten())
     }
     private companion object { const val GEHEIM = "Zq7-unverwechselbar-91" }
+
+    @Test fun `jeder Ordner behaelt seine Farbe`() {
+        val zehn = (0 until ORDNERFARBEN_ANZAHL).map { 1L to "Ordner$it" }
+        val erst = app.ablage.farbnummern(zehn); assertEquals(ORDNERFARBEN_ANZAHL, erst.values.toSet().size)
+        // Neue Ordner und ein anderes Ordnerpaar mit gleichen Namen ändern nichts an den vergebenen Farben, auch nicht nach einem Neustart.
+        val mehr = app.ablage.farbnummern(listOf(1L to "Aaa", 2L to "Ordner0", 2L to "") + zehn.reversed())
+        assertEquals(erst, mehr.filterKeys { it in erst }); assertEquals(3, mehr.filterKeys { it !in erst }.values.toSet().size)
+        Ablage(app).use { assertEquals(mehr, it.farbnummern(mehr.keys.toList())) }
+    }
 }

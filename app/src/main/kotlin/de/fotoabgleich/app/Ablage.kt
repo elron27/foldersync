@@ -244,6 +244,17 @@ class Ablage(context: Context, name: String? = "fotoabgleich.db") : SQLiteOpenHe
     // ---- Einstellungen ----
 
     fun einstellung(name: String): String? = frage("SELECT wert FROM einstellung WHERE name=?", name) { it.getString(0) }.firstOrNull()
+    /**
+     * Die feste Farbnummer je Ordner eines Ordnerpaars. Ein neuer Ordner bekommt die Nummer, die in seinem Ordnerpaar am seltensten vorkommt, bei Gleichstand die insgesamt seltenste.
+     * Das meldet keine Änderung, denn es gehört zum Lesen und würde es sonst von vorn beginnen lassen.
+     */
+    @Synchronized fun farbnummern(ordner: List<Pair<Long, String>>): Map<Pair<Long, String>, Int> {
+        val alle = einstellung(ORDNERFARBEN)?.let { s -> org.json.JSONObject(s).let { j -> j.keys().asSequence().associateWith(j::getInt) } }.orEmpty().toMutableMap()
+        val vorher = alle.size
+        val ergebnis = ordner.associateWith { (paar, name) -> alle.getOrPut("$paar/$name") { (0 until ORDNERFARBEN_ANZAHL).minWith(compareBy({ n -> alle.count { it.value == n && it.key.startsWith("$paar/") } }, { n -> alle.values.count { it == n } })) } }
+        if (alle.size > vorher) writableDatabase.replaceOrThrow("einstellung", null, werte("name" to ORDNERFARBEN, "wert" to org.json.JSONObject(alle.toMap()).toString()))
+        return ergebnis
+    }
     fun merkeEinstellung(name: String, wert: String) { writableDatabase.replaceOrThrow("einstellung", null, werte("name" to name, "wert" to wert)); geaendert() }
 
     fun gedaechtnis(paarId: Long): Gedaechtnis = PaarGedaechtnis(paarId)
@@ -303,3 +314,7 @@ class Ablage(context: Context, name: String? = "fotoabgleich.db") : SQLiteOpenHe
         private fun zeitplanAus(s: String?) = when (s) { null -> null; "stuendlich" -> Zeitplan.Stuendlich; else -> Zeitplan.Taeglich(LocalTime.parse(s)) }
     }
 }
+
+private const val ORDNERFARBEN = "ordnerfarben"
+/** So viele Farben kennt die Oberfläche für Ordner. */
+const val ORDNERFARBEN_ANZAHL = 12

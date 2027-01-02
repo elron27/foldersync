@@ -57,7 +57,7 @@ class OberflaecheTest : AppTest() {
         tippe("NAS-Ordner wählen"); tippe("Handy"); tippe("Diesen Ordner wählen"); tippe("Vorschau ansehen")
         warte("Abgleich starten", false)
         assertEquals(listOf("b.jpg"), amNas("Handy"))
-        ui.onNodeWithText("1 (5 Byte)").assertIsDisplayed()
+        ui.onNodeWithText("bekommt 1, 5\u00a0Byte", true).assertIsDisplayed()
         tippe("Abgleich starten")
         ui.waitUntil(5_000) { app.ablage.paare().single().bestaetigt }
         val auftrag = app.getSystemService(android.app.job.JobScheduler::class.java).let { js -> ui.waitUntil(5_000) { js.allPendingJobs.isNotEmpty() }; js.allPendingJobs.single() }
@@ -123,14 +123,14 @@ class OberflaecheTest : AppTest() {
     @Test fun SR_598716_AK_b9b5_jedes_Ordnerpaar_zeigt_seine_Richtung() {
         konto(); for (n in listOf("A", "B")) { foto(n, "$n.jpg"); java.io.File(nas, n).mkdirs() }
         zu(Seite.PaarBearbeiten(null)); richteEin("A"); tippe("Vorschau ansehen"); warte("Abgleich starten")
-        zu(Seite.PaarBearbeiten(null)); richteEin("B"); waehle("In beide Richtungen"); rolle("Beide Fassungen behalten"); tippe("Vorschau ansehen"); warte("Abgleich starten")
+        zu(Seite.PaarBearbeiten(null)); richteEin("B"); waehle("Beide"); rolle("Beide Fassungen behalten"); tippe("Vorschau ansehen"); warte("Abgleich starten")
         assertEquals(listOf("A" to Richtung.ZUM_NAS, "B" to Richtung.BEIDE), app.ablage.paare().map { it.nasOrdner to it.richtung })
-        zu(Seite.Paar(1)); warte("Vom Handy zum NAS"); zu(Seite.Paar(2)); warte("In beide Richtungen")
+        zu(Seite.Paar(1)); warte("DCIM/A"); rolle("Vom Handy zum NAS"); zu(Seite.Paar(2)); warte("DCIM/B"); rolle("In beide Richtungen")
         app.ablage.paare().forEach { app.ablage.bestaetige(it.id) }; vonHand(1, 2)
         zu(Seite.Start); warteAufZeile("A, 1 Datei, vom Handy zum NAS, aktuell"); warteAufZeile("B, 1 Datei, in beide Richtungen, aktuell")
     }
     @Test fun `eine neue Richtung fuehrt ueber die Vorschau`() {
-        foto("A", "h.jpg"); val a = paar("A"); vonHand(a); aufsNas("A/n.jpg"); zu(Seite.PaarBearbeiten(a)); waehle("In beide Richtungen"); rolle("kommt nicht von selbst zurück"); tippe("Vorschau ansehen")
+        foto("A", "h.jpg"); val a = paar("A"); vonHand(a); aufsNas("A/n.jpg"); zu(Seite.PaarBearbeiten(a)); waehle("Beide"); rolle("kommt nicht von selbst zurück"); tippe("Vorschau ansehen")
         warte("1 Datei zum Handy."); assertEquals(false, app.ablage.paar(a)!!.bestaetigt); tippe("Abgleich starten"); ui.waitUntil(5_000) { app.ablage.paar(a)!!.bestaetigt }
         jetzt += 1000; vonHand(a); zu(Seite.Protokoll(null)); warte("1 zum Handy")
     }
@@ -145,7 +145,7 @@ class OberflaecheTest : AppTest() {
     // Den Dialog dahinter prüft kein Test: Mit einem Textfeld im Dialog kommt Compose in Robolectric nie zur Ruhe.
     @Test fun `nur wer vom NAS holt, kann auf dem Handy einen neuen Ordner anlegen`() {
         konto(); handy("A"); zu(Seite.PaarBearbeiten(null)); tippe("Ordner wählen"); tippe("DCIM"); warte("A", false); ui.onNodeWithText("Neuer Ordner").assertDoesNotExist(); tippe("Abbrechen")
-        waehle("Vom NAS zum Handy"); rolle("Hole"); tippe("Ordner wählen"); tippe("DCIM"); warte("Neuer Ordner", false)
+        waehle("Zum Handy"); rolle("Hole"); tippe("Ordner wählen"); tippe("DCIM"); warte("Neuer Ordner", false)
     }
 
     @Test fun `viele Ersetzungen muessen erst erlaubt werden`() {
@@ -231,10 +231,10 @@ class OberflaecheTest : AppTest() {
         @Suppress("UNCHECKED_CAST") val aktiv = app.laeufer.aktiv as kotlinx.coroutines.flow.MutableStateFlow<Map<Long, Fortschritt?>>
         aktiv.value = mapOf(a to Fortschritt(Phase.UEBERTRAGEN, 152, 412, 1_900_000_000, 5_200_000_000, "Events/Video_0412.mp4", 480_000_000, 62e6, listOf(Ordnerstand("Wandern", 120, 0), Ordnerstand("Events", 210, 178), Ordnerstand("Familie", 82, 82)))); zu(Seite.Start); warte("152 von 412"); warte("7 weitere Ordner"); bild("14-laeuft"); aktiv.value = emptyMap()
         // Beide Richtungen
-        zu(Seite.PaarBearbeiten(a)); warte("10 Unterordner gefunden"); waehle("In beide Richtungen"); warte("Gleiche"); bild("15-richtung"); rolle("Die App löscht nichts"); bild("16-konflikt")
-        for (i in 0 until 3) aufsNas("Bilder/Urlaub/IMG_$i.jpg", landschaft(i + 40)); aufsNas("Bilder/Events/vom-pc.jpg", landschaft(60)); malen("Radtouren", 5, true); tippe("Vorschau ansehen"); warte("5 Dateien zum NAS, 4 zum Handy."); bild("17-vorschau-beide"); app.ablage.bestaetige(a)
+        zu(Seite.PaarBearbeiten(a)); warte("10 Unterordner gefunden"); waehle("Beide"); warte("Gleiche"); bild("15-richtung"); tippe("Auf beiden Seiten geändert"); bild("16-konflikt"); tippe("Übernehmen")
+        for (i in 0 until 3) aufsNas("Bilder/Urlaub/IMG_$i.jpg", landschaft(i + 40)); aufsNas("Bilder/Events/vom-pc.jpg", landschaft(60)); malen("Radtouren", 5, true); tippe("Vorschau ansehen"); warte("5 Dateien zum NAS, 4\u00a0zum\u00a0Handy."); bild("17-vorschau-beide"); app.ablage.bestaetige(a)
         jetzt = System.currentTimeMillis() - 3_600_000; vonHand(a); zu(Seite.Start); warte("nichts Neues"); warteAufZeile("Events, 10 Dateien, in beide Richtungen, aktuell"); ui.onNode(androidx.compose.ui.test.hasScrollToNodeAction()).performScrollToNode(hasText("nichts Neues", true)); bild("18-start-beide")
-        zu(Seite.Protokoll(null)); warte("Dateien angekommen"); Thread.sleep(1500); bild("19-verlauf-beide"); zu(Seite.LaufDetail(app.ablage.laeufe(a).first().id)); warte("sind angekommen"); Thread.sleep(1000); bild("20-lauf-beide"); zu(Seite.Paar(a)); warte("In beide Richtungen"); bild("21-ordnerpaar-beide")
+        zu(Seite.Protokoll(null)); warte("Dateien angekommen"); Thread.sleep(1500); bild("19-verlauf-beide"); zu(Seite.LaufDetail(app.ablage.laeufe(a).first().id)); warte("sind angekommen"); Thread.sleep(1000); bild("20-lauf-beide"); zu(Seite.Paar(a)); warte("ist aktuell"); bild("21-ordnerpaar-beide")
         aktiv.value = mapOf(a to Fortschritt(Phase.UEBERTRAGEN, 31, 48, 190_000_000, 320_000_000, "Urlaub/IMG_1.jpg", 8_000_000, 62e6, listOf(Ordnerstand("Wandern", 20, 0), Ordnerstand("Events", 9, 3, 2), Ordnerstand("Urlaub", 19, 0, 12)))); zu(Seite.Start); warte("31 von 48"); bild("22-laeuft-beide"); aktiv.value = emptyMap()
     }
     /** Ein gezeichnetes Bild, damit die Vorschaubilder etwas zeigen. */
