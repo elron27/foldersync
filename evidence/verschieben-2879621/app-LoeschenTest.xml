@@ -1,0 +1,17 @@
+<?xml version='1.0' encoding='UTF-8'?>
+<testsuite name="de.fotoabgleich.app.LoeschenTest" tests="13" skipped="0" failures="0" errors="0" timestamp="2027-01-02T12:13:01.591Z" hostname="vm" time="10.234">
+  <properties />
+  <testcase name="abgelehnte Loeschungen bleiben auf der anderen Seite, ohne noch einmal zu fragen" classname="de.fotoabgleich.app.LoeschenTest" time="3.336" />
+  <testcase name="der Papierkorb zeigt beide Seiten und holt mit einem Tippen zurueck" classname="de.fotoabgleich.app.LoeschenTest" time="0.625" />
+  <testcase name="ohne NAS zeigt der Papierkorb das Handy und nennt den Grund" classname="de.fotoabgleich.app.LoeschenTest" time="0.23" />
+  <testcase name="zwei Ordnerpaare mit gemeinsamem Ordner uebertragen nicht beide Loeschungen" classname="de.fotoabgleich.app.LoeschenTest" time="0.1" />
+  <testcase name="SR_2b65de_AK_kfhx_bei_einem_neuen_Ordnerpaar_sind_Loeschungen_ausgeschaltet" classname="de.fotoabgleich.app.LoeschenTest" time="0.683" ><properties><property name="reqseq:element" value="839bf5a1-ad7a-47e1-a944-12bb782b65de"/><property name="reqseq:version" value="n2:04ef0fd45b121be8"/><property name="reqseq:criterion" value="839bf5a1-ad7a-47e1-a944-12bb782b65de:kfhx"/><property name="reqseq:item" value="2879621bfe821928ff6ddecdeefbe8dcbca81c79"/><property name="reqseq:date" value="2027-01-02T12:13:01.591Z"/></properties></testcase>
+  <testcase name="waehrend eines Abgleichs wird nichts zurueckgeholt" classname="de.fotoabgleich.app.LoeschenTest" time="0.127" />
+  <testcase name="nach 30 Tagen leert sich der Papierkorb auf beiden Seiten, auch wenn Loeschungen wieder aus sind" classname="de.fotoabgleich.app.LoeschenTest" time="0.132" />
+  <testcase name="wer Loeschungen waehrend eines Laufs ausschaltet, beendet ihn" classname="de.fotoabgleich.app.LoeschenTest" time="0.112" />
+  <testcase name="liegt am alten Platz schon etwas anderes, bleibt beides und die App sagt es" classname="de.fotoabgleich.app.LoeschenTest" time="0.206" />
+  <testcase name="der Schalter wirkt erst fuer das, was danach geloescht wird, und gilt nach dem Speichern" classname="de.fotoabgleich.app.LoeschenTest" time="0.62" />
+  <testcase name="viele Loeschungen warten auf die Zustimmung" classname="de.fotoabgleich.app.LoeschenTest" time="0.353" />
+  <testcase name="Bilder zum Loeschen" classname="de.fotoabgleich.app.LoeschenTest" time="3.571" />
+  <testcase name="andere Filter oder erneutes Einschalten loeschen nicht, was vorher schon fehlte" classname="de.fotoabgleich.app.LoeschenTest" time="0.127" />
+  </testsuite>

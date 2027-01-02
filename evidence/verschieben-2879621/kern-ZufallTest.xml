@@ -1,0 +1,28 @@
+<?xml version='1.0' encoding='UTF-8'?>
+<testsuite name="de.fotoabgleich.kern.ZufallTest" tests="24" skipped="0" failures="0" errors="0" timestamp="2027-01-02T12:00:21.447Z" hostname="vm" time="112.146">
+  <properties />
+  <testcase name="Zufallsfolgen mit Holen 5" classname="de.fotoabgleich.kern.ZufallTest" time="30.436" />
+  <testcase name="Zufallsfolgen mit Loeschen 5" classname="de.fotoabgleich.kern.ZufallTest" time="27.703" />
+  <testcase name="Zufallsfolgen 5" classname="de.fotoabgleich.kern.ZufallTest" time="23.119" />
+  <testcase name="Zufallsfolgen 6" classname="de.fotoabgleich.kern.ZufallTest" time="19.548" />
+  <testcase name="Zufallsfolgen mit Loeschen 6" classname="de.fotoabgleich.kern.ZufallTest" time="20.795" />
+  <testcase name="Zufallsfolgen mit Holen 6" classname="de.fotoabgleich.kern.ZufallTest" time="22.062" />
+  <testcase name="Zufallsfolgen 7" classname="de.fotoabgleich.kern.ZufallTest" time="16.071" />
+  <testcase name="Zufallsfolgen mit Loeschen 7" classname="de.fotoabgleich.kern.ZufallTest" time="15.788" />
+  <testcase name="Zufallsfolgen mit Holen 7" classname="de.fotoabgleich.kern.ZufallTest" time="16.205" />
+  <testcase name="Zufallsfolgen 8" classname="de.fotoabgleich.kern.ZufallTest" time="11.102" />
+  <testcase name="Zufallsfolgen mit Loeschen 8" classname="de.fotoabgleich.kern.ZufallTest" time="12.729" />
+  <testcase name="Zufallsfolgen mit Holen 1" classname="de.fotoabgleich.kern.ZufallTest" time="13.466" />
+  <testcase name="Zufallsfolgen mit Holen 4" classname="de.fotoabgleich.kern.ZufallTest" time="13.672" />
+  <testcase name="Zufallsfolgen 4" classname="de.fotoabgleich.kern.ZufallTest" time="11.758" />
+  <testcase name="Zufallsfolgen mit Loeschen 4" classname="de.fotoabgleich.kern.ZufallTest" time="11.077" />
+  <testcase name="Zufallsfolgen mit Holen 2" classname="de.fotoabgleich.kern.ZufallTest" time="13.399" />
+  <testcase name="Zufallsfolgen 3" classname="de.fotoabgleich.kern.ZufallTest" time="10.418" />
+  <testcase name="Zufallsfolgen mit Holen 3" classname="de.fotoabgleich.kern.ZufallTest" time="13.204" />
+  <testcase name="Zufallsfolgen mit Loeschen 1" classname="de.fotoabgleich.kern.ZufallTest" time="12.246" />
+  <testcase name="Zufallsfolgen mit Holen 8" classname="de.fotoabgleich.kern.ZufallTest" time="12.963" />
+  <testcase name="Zufallsfolgen 2" classname="de.fotoabgleich.kern.ZufallTest" time="10.402" />
+  <testcase name="Zufallsfolgen 1" classname="de.fotoabgleich.kern.ZufallTest" time="9.699" />
+  <testcase name="Zufallsfolgen mit Loeschen 3" classname="de.fotoabgleich.kern.ZufallTest" time="9.775" />
+  <testcase name="Zufallsfolgen mit Loeschen 2" classname="de.fotoabgleich.kern.ZufallTest" time="9.584" />
+  </testsuite>

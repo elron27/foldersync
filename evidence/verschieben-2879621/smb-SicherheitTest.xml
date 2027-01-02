@@ -1,0 +1,6 @@
+<?xml version='1.0' encoding='UTF-8'?>
+<testsuite name="de.fotoabgleich.smb.SicherheitTest" tests="2" skipped="0" failures="0" errors="0" timestamp="2027-01-02T12:29:23.152Z" hostname="vm" time="0.108">
+  <properties />
+  <testcase name="AES-CMAC stimmt mit den Beispielen aus RFC 4493 ueberein()" classname="de.fotoabgleich.smb.SicherheitTest" time="0.002" />
+  <testcase name="schnelle Signatur gleicht BouncyCastle bei beliebiger Stueckelung()" classname="de.fotoabgleich.smb.SicherheitTest" time="0.105" />
+  </testsuite>
