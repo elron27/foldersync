@@ -35,6 +35,9 @@ Verbindung und Einstellungen: siehe [Messwerte und Empfehlung](messwerte.md) und
 - [x] Geschwindigkeit der Fotos mit Version 1.3 neben dem Router: zum NAS mit Prüfung Median 26,8 MB/s laut App, über die ganze Dauer rund 26,7 (Ziel 25 erreicht, SR-25fdaf/AK-s4pm)
 - [ ] Am Handy messen: automatischer Abgleich ohne vollständige Prüfung (SR-ccff15), Aufnahmeort per USB-Vergleich (SR-4ae884), Netzwerkverkehr (SR-21f558, SR-3a848a), Update mit Dialog (SR-3a848a, SR-737244)
 - [ ] 7 Tage ohne Öffnen der App am Honor-Handy, mit der Einstellung App-Start (SR-dd047d)
+- [x] Besitzer hat entschieden (2.1.2027): kein stündlicher Abgleich nötig, von Hand und beim Anstecken zum Laden reicht. Einstellung „Beim Laden“ gebaut und ohne Handy getestet, bei neuen Ordnerpaaren vorgewählt (SR-3c70f8, SR-fe69c3) ([Thread](https://claude.ai/code/project/chan_01LpmUNpbWdGgLmgyg6v21Ww?thread=cmsg_01LpmUNpbWdGgLmgyg6v21WwEXUmFH6JK7vAQrNjDpyJfM))
+- [ ] Besitzer gibt die Bilder der Einstellung „Beim Laden“ frei ([Thread](https://claude.ai/code/project/chan_01LpmUNpbWdGgLmgyg6v21Ww?thread=cmsg_01LpmUNpbWdGgLmgyg6v21WwEXUmFH6JK7vAQrNjDpyJfM))
+- [ ] Am Handy prüfen: Wie lange nach dem Anstecken beginnt der Abgleich, auch bei geschlossener App und wenn das WLAN später dazukommt (SR-3c70f8)
 - [ ] Besitzer entscheidet: Belegt eine andere Datei auf dem NAS den Namen, meldet die App das bisher nur ([Thread](https://claude.ai/code/project/chan_01LpmUNpbWdGgLmgyg6v21Ww?thread=cmsg_01LpmUNpbWdGgLmgyg6v21WwScCnYdwB8yfckqWrYm2swn))
 - [ ] Besitzer entscheidet: Ohne die Einstellung „Nur in bestimmten WLANs“ meldet sich der Zeitplan in jedem WLAN ohne Volumenbegrenzung an der gespeicherten NAS-Adresse an. In einem fremden WLAN könnte ein Angreifer diese Anmeldung mitschneiden. Vorschlag: das Heim-WLAN beim Einrichten abfragen ([Thread](https://claude.ai/code/project/chan_01LpmUNpbWdGgLmgyg6v21Ww?thread=cmsg_01LpmUNpbWdGgLmgyg6v21WwScCnYdwB8yfckqWrYm2swn))
 

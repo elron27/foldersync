@@ -26,6 +26,7 @@ class AblageTest : AppTest() {
     }
 
     @Test fun SR_b28b8b_AK_wyn9_Ordnerpaar_ist_nach_einem_Neustart_unveraendert_da() {
+        val l = paar("Laden", Zeitplan.BeimLaden); assertEquals(Zeitplan.BeimLaden, app.ablage.paar(l)!!.zeitplan); app.ablage.loeschePaar(l)
         val id = paar("Kamera", Zeitplan.Taeglich(LocalTime.of(3, 5)), aendere = voll)
         val vorher = app.ablage.paar(id)
         app.ablage.close()

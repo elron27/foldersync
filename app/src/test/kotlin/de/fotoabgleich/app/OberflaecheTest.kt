@@ -51,6 +51,7 @@ class OberflaecheTest : AppTest() {
     private fun hersteller(name: String) = ReflectionHelpers.setStaticField(Build::class.java, "MANUFACTURER", name)
 
     @Test fun `von der leeren App bis zum ersten Abgleich`() {
+        akku(true); hersteller("Google")
         foto("Kamera", "a.jpg"); foto("Kamera", "b.jpg"); java.io.File(nas, "Handy").mkdirs(); java.io.File(nas, "Handy/b.jpg").writeBytes("b.jpg".toByteArray())
         tippe("NAS verbinden")
         for ((feld, wert) in listOf("Adresse des NAS" to "nas.example", "Freigegebener Ordner" to "fotos", "Benutzer" to "ich", "Passwort" to "geheim")) { rolle(feld); ui.onNode(hasText(feld) and androidx.compose.ui.test.hasSetTextAction()).performTextInput(wert) }
@@ -62,8 +63,8 @@ class OberflaecheTest : AppTest() {
         ui.onNodeWithText("bekommt 1, 5\u00a0Byte", true).assertIsDisplayed()
         tippe("Abgleich starten")
         ui.waitUntil(5_000) { app.ablage.paare().single().bestaetigt }
-        val auftrag = app.getSystemService(android.app.job.JobScheduler::class.java).let { js -> ui.waitUntil(5_000) { js.allPendingJobs.isNotEmpty() }; js.allPendingJobs.single() }
-        assertTrue(auftrag.isUserInitiated); val id = app.ablage.paare().single().id
+        val auftrag = app.getSystemService(android.app.job.JobScheduler::class.java).let { js -> ui.waitUntil(5_000) { js.allPendingJobs.any { it.isUserInitiated } }; js.allPendingJobs.single { it.isUserInitiated } }
+        val id = app.ablage.paare().single().id
         assertEquals(listOf(id), auftrag.extras.getLongArray(Plan.PAARE)!!.toList())
         vonHand(id); warte("Auf dem Handy ist nichts Neues"); assertEquals(listOf("a.jpg", "b.jpg"), amNas("Handy"))
         assertEquals("geheim", app.tresor.entschluessele(app.ablage.passwort(konto())!!))
@@ -115,14 +116,25 @@ class OberflaecheTest : AppTest() {
         ui.onNodeWithText("A: $text", true).assertIsDisplayed(); tippe("Einstellungen prüfen"); warte("App-Start bei Honor")
     }
 
+    @Test fun SR_fe69c3_AK_tzsn_ein_neues_Ordnerpaar_gleicht_beim_Laden_ab() {
+        akku(true); hersteller("HONOR"); konto(); handy("A"); java.io.File(nas, "A").mkdirs(); zu(Seite.PaarBearbeiten(null)); richteEin("A"); warte("beim Anstecken"); tippe("Vorschau ansehen")
+        warte("App-Start bei Honor"); tippe("Fertig"); warte("Abgleich starten"); assertEquals(Zeitplan.BeimLaden, app.ablage.paare().single().zeitplan)
+    }
+    @Test fun `vom stuendlichen Zeitplan auf beim Laden umstellen`() {
+        akku(true); hersteller("Google"); val a = paar("A", Zeitplan.Stuendlich) { it.copy(nurBeimLaden = true) }; zu(Seite.PaarBearbeiten(a)); tippe("stündlich"); tippe("Beim Laden"); ui.onNodeWithText("Nur beim Laden").assertDoesNotExist(); tippe("Übernehmen")
+        warte("beim Anstecken"); tippe("Speichern"); ui.waitUntil(5_000) { app.ablage.paar(a)!!.let { it.zeitplan == Zeitplan.BeimLaden && !it.nurBeimLaden } }
+    }
+
     private fun aufsNas(pfad: String, daten: ByteArray = pfad.toByteArray()) = java.io.File(nas, pfad).apply { parentFile!!.mkdirs(); writeBytes(daten); setLastModified(1_700_000_000_000) }
     private fun waehle(text: String) { rolle(text); tippe(text) }
     private fun richteEin(ordner: String) { tippe("Ordner wählen"); tippe("DCIM"); tippe(ordner); tippe("Diesen Ordner wählen"); tippe("NAS-Ordner wählen"); tippe(ordner); tippe("Diesen Ordner wählen") }
     @Test fun SR_598716_AK_ycqg_ein_neues_Ordnerpaar_geht_vom_Handy_zum_NAS() {
+        akku(true); hersteller("Google")
         konto(); handy("A"); java.io.File(nas, "A").mkdirs(); zu(Seite.PaarBearbeiten(null)); richteEin("A"); tippe("Vorschau ansehen"); warte("Abgleich starten")
         assertEquals(Richtung.ZUM_NAS, app.ablage.paare().single().richtung)
     }
     @Test fun SR_598716_AK_b9b5_jedes_Ordnerpaar_zeigt_seine_Richtung() {
+        akku(true); hersteller("Google")
         konto(); for (n in listOf("A", "B")) { foto(n, "$n.jpg"); java.io.File(nas, n).mkdirs() }
         zu(Seite.PaarBearbeiten(null)); richteEin("A"); tippe("Vorschau ansehen"); warte("Abgleich starten")
         zu(Seite.PaarBearbeiten(null)); richteEin("B"); waehle("Beide"); rolle("Beide Fassungen behalten"); tippe("Vorschau ansehen"); warte("Abgleich starten")
@@ -166,6 +178,7 @@ class OberflaecheTest : AppTest() {
         warte("bitte das Passwort neu eingeben"); var n = 0; beimVerbinden = { n++ }; for (k in listOf("Verbindung testen", "Speichern")) { warte(k, false); ui.onNodeWithText(k).performClick(); ui.waitForIdle() }; assertEquals(0, n); assertEquals("nas.example", app.ablage.konten().single().adresse)
     }
     @Test fun `ein fremder Zielordner wird nur nach Rueckfrage uebernommen`() {
+        akku(true); hersteller("Google")
         paar("A"); app.ablage.loeschePaar(1); foto("A", "a.jpg"); zu(Seite.PaarBearbeiten(null))
         tippe("Ordner wählen"); tippe("DCIM"); tippe("A"); tippe("Diesen Ordner wählen"); tippe("NAS-Ordner wählen"); tippe("A"); tippe("Diesen Ordner wählen"); tippe("Vorschau ansehen")
         warte("Ordner übernehmen?"); assertEquals(emptyList(), app.ablage.paare()); tippe("Übernehmen"); warte("Abgleich starten"); assertEquals("A", app.ablage.paare().single().nasOrdner)
@@ -221,7 +234,7 @@ class OberflaecheTest : AppTest() {
         listOf("Wandern" to 12, "Events" to 6, "Familie" to 9, "Garten" to 4, "Geburtstage" to 7, "Haustiere" to 5, "Radtouren" to 3, "Kochen" to 2, "Zoo" to 4, "Winter" to 3).forEach { (o, n) -> malen(o, n) }
         konto(); java.io.File(nas, "Fotos").mkdirs(); zu(Seite.PaarBearbeiten(null)); tippe("Ordner wählen"); tippe("DCIM"); tippe("Bilder"); tippe("Diesen Ordner wählen"); tippe("NAS-Ordner wählen"); tippe("Fotos"); tippe("Diesen Ordner wählen"); warte("10 Unterordner gefunden"); bild("04-einrichten-neu")
         val a = paar("Bilder", Zeitplan.Taeglich(LocalTime.of(2, 0))); repeat(2) { foto("WhatsApp", "W_$it.jpg", landschaft(it)) }
-        zu(Seite.Start); warte("Noch nicht gesichert"); warteAufZeile("Wandern, 12 Dateien, vom Handy zum NAS, 12 zum NAS"); bild("03-vor-dem-ersten"); zu(Seite.PaarBearbeiten(a)); warte("10 Unterordner gefunden"); bild("04-einrichten"); tippe("täglich um 02:00 Uhr"); bild("05-zeitplan")
+        zu(Seite.Start); warte("Noch nicht gesichert"); warteAufZeile("Wandern, 12 Dateien, vom Handy zum NAS, 12 zum NAS"); bild("03-vor-dem-ersten"); zu(Seite.PaarBearbeiten(a)); warte("10 Unterordner gefunden"); bild("04-einrichten"); tippe("täglich um 02:00 Uhr"); bild("05-zeitplan"); tippe("Beim Laden"); bild("05b-beim-laden"); tippe("Übernehmen"); bild("05c-satz")
         vonHand(a); jetzt += 24 * 3_600_000L; malen("Wandern", 8, true); malen("Events", 3, true); vonHand(a)
         zu(Seite.Start); warte("nichts Neues"); warteAufZeile("Zoo, 4 Dateien, vom Handy zum NAS, aktuell".replace("Zoo, 4", "Events, 9")); bild("06-gesichert")
         zu(Seite.Protokoll(null)); warte("11 Dateien angekommen"); Thread.sleep(1500); bild("07-verlauf"); zu(Seite.LaufDetail(app.ablage.laeufe(a).first().id)); warte("sind angekommen"); Thread.sleep(1000); bild("08-lauf")

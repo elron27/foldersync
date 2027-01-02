@@ -92,7 +92,7 @@ class Laeufer(private val app: FotoApp) {
             if (stopp()) return
             val paar = app.ablage.paar(id) ?: return
             val beginn = uhr()
-            val voll = anlass == Anlass.HAND || Vollpruefung.jetztVoll(beginn, paar.zuletztGeprueft, laedt)
+            val voll = anlass == Anlass.HAND || Vollpruefung.jetztVoll(beginn, paar.zuletztGeprueft, laedt || paar.zeitplan == Zeitplan.BeimLaden)
             val lauf = app.ablage.beginneLauf(paar, anlass, voll, beginn)
             _aktiv.update { it + (id to Fortschritt(Phase.VERBINDEN)) }
             val mitschrift = Mitschrift(lauf)
@@ -116,23 +116,28 @@ class Laeufer(private val app: FotoApp) {
         val jetzt = uhr()
         return app.ablage.paare().filter { p ->
             val plan = p.zeitplan
-            plan != null && p.bestaetigt && (laedt || !p.nurBeimLaden) && netzErlaubt(hier, p.wlans) && anDerReihe(p, plan, jetzt, laedt)
+            plan != null && p.bestaetigt && (laedt || !p.nurBeimLaden || plan == Zeitplan.BeimLaden) && netzErlaubt(hier, p.wlans) && anDerReihe(p, plan, jetzt, laedt)
         }.map { it.id }
     }
 
     private fun anDerReihe(p: Ordnerpaar, plan: Zeitplan, jetzt: Long, laedt: Boolean): Boolean {
         val letzter = app.ablage.letzterLauf(p.id, Anlass.ZEITPLAN)
-        // Die seltene Prüfung aller Dateien wartet nicht auf den nächsten Termin, sobald das Handy lädt.
-        if (letzter != null && laedt && Vollpruefung.faellig(jetzt, p.zuletztGeprueft) && jetzt - letzter.bericht.beginn >= NEUER_VERSUCH_MS) return true
         val start = letzter?.takeIf { l ->
             !l.unterbrochen && !(l.bericht.fehlerart in NAS_WEG && jetzt - l.bericht.beginn >= NEUER_VERSUCH_MS)
         }
-        return plan.faellig(Instant.ofEpochMilli(jetzt), start?.let { Instant.ofEpochMilli(it.bericht.beginn) }, Instant.ofEpochMilli(p.zeitplanSeit), zone())
+        if (plan == Zeitplan.BeimLaden) {
+            val seit = app.strom.seit() ?: return false
+            // Bleibt das Handy tagelang am Strom, zählt jeder Tag wie ein neues Anstecken.
+            return start == null || start.bericht.beginn < seit || jetzt - start.bericht.beginn >= Vollpruefung.FAELLIG_NACH_MS
+        }
+        // Die seltene Prüfung aller Dateien wartet nicht auf den nächsten Termin, sobald das Handy lädt.
+        if (letzter != null && laedt && Vollpruefung.faellig(jetzt, p.zuletztGeprueft) && jetzt - letzter.bericht.beginn >= NEUER_VERSUCH_MS) return true
+        return (plan as Zeitplan.MitTermin).faellig(Instant.ofEpochMilli(jetzt), start?.let { Instant.ofEpochMilli(it.bericht.beginn) }, Instant.ofEpochMilli(p.zeitplanSeit), zone())
     }
 
-    /** Termine ohne Abgleich in den letzten 30 Tagen. Bei stündlichem Zeitplan zählen nur ganze Tage ohne Abgleich. */
+    /** Termine ohne Abgleich in den letzten 30 Tagen. Der Abgleich beim Laden hat keine Termine. Bei stündlichem Zeitplan zählen nur ganze Tage ohne Abgleich. */
     fun ausgeblieben(p: Ordnerpaar): List<Instant> {
-        val plan = when (val z = p.zeitplan ?: return emptyList()) { Zeitplan.Stuendlich -> Zeitplan.Taeglich(LocalTime.MIDNIGHT); is Zeitplan.Taeglich -> z }
+        val plan = when (val z = p.zeitplan ?: return emptyList()) { Zeitplan.BeimLaden -> return emptyList(); Zeitplan.Stuendlich -> Zeitplan.Taeglich(LocalTime.MIDNIGHT); is Zeitplan.Taeglich -> z }
         val seit = maxOf(p.zeitplanSeit, uhr() - 30 * 24 * 3_600_000L)
         return plan.ausgeblieben(Instant.ofEpochMilli(uhr()), app.ablage.startsNachZeitplan(p.id, seit).map(Instant::ofEpochMilli), Instant.ofEpochMilli(seit), zone())
     }

@@ -157,6 +157,21 @@ class GeraetTest {
         while (!inGalerie("Umgezogen/foto.jpg") || inGalerie("VomPC/foto.jpg")) { assertTrue("Index: ${index()}", System.nanoTime() < ende); Thread.sleep(200) }
     }
 
+    /** Das Ladegerät ist hier nur vorgetäuscht, und der Test weckt die App selbst. Wann Android das tut, zeigt erst das Handy. */
+    @Test fun t7_SR_3c70f8_AK_qm41_Anstecken_startet_den_Abgleich_einmal() {
+        fun laeufe() = app.ablage.laeufe().count { it.anlass == Anlass.ZEITPLAN }
+        fun wecke(auftrag: Int) { shell("cmd jobscheduler run -f ${app.packageName} $auftrag"); Thread.sleep(3000) }
+        try {
+            shell("cmd battery unplug"); Thread.sleep(1000)
+            app.laeufer.aendere(paar().copy(zeitplan = Zeitplan.BeimLaden)); Plan.richteEin(app); val vorher = laeufe()
+            val neu = foto("angesteckt.jpg"); Thread.sleep(11_000)
+            wecke(Plan.TAKT); assertEquals("ohne Ladegerät", vorher, laeufe())
+            shell("cmd battery set ac 1"); shell("cmd battery set status 2"); Thread.sleep(1000)
+            wecke(Plan.LADEN); val l = warteAufLauf(vorher + 1, Anlass.ZEITPLAN); erfolgreich(l); assertEquals(perUsb(neu), amNas("angesteckt.jpg"))
+            wecke(Plan.LADEN); wecke(Plan.TAKT); assertEquals("am selben Ladegerät", vorher + 1, laeufe())
+        } finally { shell("cmd battery reset") }
+    }
+
     /** Läuft nach einem Update über die vorhandene App, siehe tools/emulator.sh. */
     @Test fun t9_SR_737244_AK_sr15_nach_dem_Update_ist_alles_noch_da() {
         assumeTrue(argumente.getString("nachUpdate") == "ja")

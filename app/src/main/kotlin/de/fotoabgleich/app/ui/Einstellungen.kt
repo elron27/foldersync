@@ -51,7 +51,7 @@ import de.fotoabgleich.app.SafOrdner
         gruppe(konten.orEmpty(), { it.id }) { k -> Zeile(k.freigabe, "${k.benutzer} auf ${k.adresse}", tippen = { weg.zu(Seite.KontoBearbeiten(k.id)) }) }
         item { Knoepfe { Nebenknopf("Konto hinzufügen") { weg.zu(Seite.KontoBearbeiten(null)) } } }
         abschnitt("Abgleich im Hintergrund")
-        gruppe { zeile { Zeile("Akku und App-Start", "Damit der Zeitplan bei geschlossener App läuft", tippen = { weg.zu(Seite.Hintergrund) }) } }
+        gruppe { zeile { Zeile("Akku und App-Start", "Damit automatische Abgleiche bei geschlossener App laufen", tippen = { weg.zu(Seite.Hintergrund) }) } }
         abschnitt("App-Update")
         gruppe {
             zeile { Zeile("Installierte Version", null, version) }

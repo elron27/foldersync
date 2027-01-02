@@ -50,6 +50,16 @@ class ZeitplanTest {
         assertFalse(Vollpruefung.jetztVoll(jetzt, jetzt - 10 * h, true)); assertTrue(Vollpruefung.jetztVoll(jetzt, jetzt - 24 * h, true))
         assertFalse(Vollpruefung.jetztVoll(jetzt, jetzt - 48 * h, false)); assertTrue(Vollpruefung.jetztVoll(jetzt, jetzt - 72 * h, false)); assertTrue(Vollpruefung.jetztVoll(jetzt, null, false))
     }
+    @Test fun `ein Ladevorgang beginnt beim Anstecken und nach einer verpassten Unterbrechung neu`() {
+        val m = 60_000L
+        fun Ladevorgang?.dann(nach: Long, amStrom: Boolean, prozent: Int) = Ladevorgang.beobachte(this, nach * m, amStrom, prozent)
+        assertEquals(null, null.dann(0, false, 50))
+        val a = null.dann(10, true, 50); assertEquals(10 * m, a!!.seit)
+        val b = a.dann(25, true, 60)!!; assertEquals(10 * m, b.seit); assertEquals(60, b.hoechststand)
+        assertEquals(10 * m, b.dann(40, true, 58)!!.seit, "kleine Schwankung"); assertEquals(40 * m, b.dann(40, true, 57)!!.seit, "gesunken")
+        assertEquals(10 * m, b.dann(25 + 119, true, 60)!!.seit); assertEquals((25 + 120) * m, b.dann(25 + 120, true, 60)!!.seit, "lange nicht geweckt")
+        assertEquals(50 * m, b.dann(40, false, 60).dann(50, true, 60)!!.seit, "abgesteckt gesehen")
+    }
     @Test fun `Netzregel`() {
         val daheim = Netz(true, false, "A")
         assertTrue(netzErlaubt(daheim.copy(name = null), emptySet())); assertTrue(netzErlaubt(daheim, setOf("A"))); assertFalse(netzErlaubt(daheim, setOf("B"))); assertFalse(netzErlaubt(daheim.copy(name = null), setOf("A")))

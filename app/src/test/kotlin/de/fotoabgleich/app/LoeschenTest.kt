@@ -45,6 +45,7 @@ class LoeschenTest : AppTest() {
     private fun loesche(ordner: File, vararg namen: String) = namen.forEach { assertTrue(File(ordner, it).delete()) }
 
     @Test fun SR_2b65de_AK_kfhx_bei_einem_neuen_Ordnerpaar_sind_Loeschungen_ausgeschaltet() {
+        org.robolectric.Shadows.shadowOf(app.getSystemService(android.os.PowerManager::class.java)).setIgnoringBatteryOptimizations(app.packageName, true); org.robolectric.util.ReflectionHelpers.setStaticField(android.os.Build::class.java, "MANUFACTURER", "Google")
         konto(); handy("A"); File(nas, "A").mkdirs(); zu(Seite.PaarBearbeiten(null))
         for (t in listOf("Ordner wählen", "DCIM", "A", "Diesen Ordner wählen", "NAS-Ordner wählen", "A", "Diesen Ordner wählen", "Vorschau ansehen")) tippe(t)
         warte("Abgleich starten"); assertEquals(false, app.ablage.paare().single().loeschen)

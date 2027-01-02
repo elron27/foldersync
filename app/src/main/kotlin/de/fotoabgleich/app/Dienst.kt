@@ -35,11 +35,11 @@ object Plan {
         if (!noetig) { listOf(TAKT, LADEN, WACHE).forEach(js::cancel); return }
         val soll = listOf(
             auftrag(c, TAKT).setPeriodic(30 * MINUTE).setRequiredNetwork(Netzwerk.nurWlan(unbegrenzt = true)),
-            auftrag(c, LADEN).setPeriodic(60 * MINUTE).setRequiredNetwork(Netzwerk.nurWlan(unbegrenzt = true)).setRequiresCharging(true),
+            auftrag(c, LADEN).setPeriodic(15 * MINUTE).setRequiredNetwork(Netzwerk.nurWlan(unbegrenzt = true)).setRequiresCharging(true),
             auftrag(c, WACHE).setPeriodic(12 * 60 * MINUTE),
         ).map { it.setPersisted(true).build() }
-        // Ein erneutes Einplanen würde den Takt von vorn beginnen lassen, deshalb nur, was fehlt.
-        for (a in soll) if (js.getPendingJob(a.id) == null) js.schedule(a)
+        // Ein erneutes Einplanen würde den Takt von vorn beginnen lassen, deshalb nur, was fehlt oder aus einer älteren Version der App einen anderen Takt hat.
+        for (a in soll) if (js.getPendingJob(a.id)?.intervalMillis != a.intervalMillis) js.schedule(a)
     }
 
     enum class Start { LAEUFT_AN, KEIN_WLAN, ABGELEHNT }
@@ -63,6 +63,7 @@ class AbgleichDienst : JobService() {
         if (p.jobId >= Plan.HAND) zeigeFortschritt(p, stopp)
         thread(name = "auftrag-${p.jobId}") {
             try {
+                app.strom.seit()
                 when (p.jobId) {
                     Plan.WACHE -> app.meldungen.pruefeWarnungen(app.ablage)
                     Plan.TAKT, Plan.LADEN -> app.laeufer.laufeFaellige(p.network, getSystemService(BatteryManager::class.java).isCharging, stopp::get)
