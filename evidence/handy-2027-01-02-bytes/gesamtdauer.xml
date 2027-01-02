@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<testsuite name="20.000 Dateien am Handy, Version 1.1" tests="1" failures="0" errors="0" skipped="0">
+  <testcase classname="Messung am Handy" name="[SR-ccff15/AK-bywy] 11 neue Bilder (44 MB) mit vollstaendiger Pruefung in 12 s, Ziel 60; alle 11 per SHA-256 gleich"><properties><property name="reqseq:element" value="203058bc-2261-4ee1-9876-ed850accff15"/><property name="reqseq:version" value="n2:8ceacb5c0b94ec73"/><property name="reqseq:criterion" value="203058bc-2261-4ee1-9876-ed850accff15:bywy"/><property name="reqseq:item" value="dae976e4c15bf463f7e97b87df68610c400594c3"/><property name="reqseq:date" value="2027-01-02T19:57:19.538Z"/></properties></testcase>
+</testsuite>
