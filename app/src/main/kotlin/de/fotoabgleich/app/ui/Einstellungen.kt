@@ -5,9 +5,9 @@ import android.net.Uri
 import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts.OpenDocumentTree
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -44,23 +44,25 @@ import de.fotoabgleich.app.SafOrdner
     Rahmen("Einstellungen", weg) {
         if (konten?.isNotEmpty() == true) {
             abschnitt("Ordnerpaare")
-            items(paare.orEmpty(), { "paar${it.id}" }) { p -> Zeile(p.titel, "${wegText(p, konten?.firstOrNull { it.id == p.kontoId })}, ${p.zeitplan.text()}", tippen = { weg.zu(Seite.Paar(p.id)) }) }
+            gruppe(paare.orEmpty(), { "paar${it.id}" }) { p -> Zeile(p.titel, "${wegText(p, konten?.firstOrNull { it.id == p.kontoId })}, ${p.zeitplan.text()}", tippen = { weg.zu(Seite.Paar(p.id)) }) }
             item { Knoepfe { Nebenknopf("Ordnerpaar hinzufügen") { weg.zu(Seite.PaarBearbeiten(null)) } } }
         }
         abschnitt("NAS-Konten")
-        items(konten.orEmpty(), { it.id }) { k -> Zeile(k.freigabe, "${k.benutzer} auf ${k.adresse}", tippen = { weg.zu(Seite.KontoBearbeiten(k.id)) }) }
+        gruppe(konten.orEmpty(), { it.id }) { k -> Zeile(k.freigabe, "${k.benutzer} auf ${k.adresse}", tippen = { weg.zu(Seite.KontoBearbeiten(k.id)) }) }
         item { Knoepfe { Nebenknopf("Konto hinzufügen") { weg.zu(Seite.KontoBearbeiten(null)) } } }
         abschnitt("Abgleich im Hintergrund")
-        item { Zeile("Akku und App-Start", "Damit der Zeitplan bei geschlossener App läuft", tippen = { weg.zu(Seite.Hintergrund) }) }
+        gruppe { zeile { Zeile("Akku und App-Start", "Damit der Zeitplan bei geschlossener App läuft", tippen = { weg.zu(Seite.Hintergrund) }) } }
         abschnitt("App-Update")
-        item { Zeile("Installierte Version", null, version) }
-        item { Zeile("Ordner mit Updates", ordner?.firstOrNull()?.let { Uri.parse(it).lastPathSegment?.substringAfterLast(':') } ?: "Ordner wählen, in dem die neue App liegt", tippen = { waehle.launch(null) }) }
+        gruppe {
+            zeile { Zeile("Installierte Version", null, version) }
+            zeile { Zeile("Ordner mit Updates", ordner?.firstOrNull()?.let { Uri.parse(it).lastPathSegment?.substringAfterLast(':') } ?: "Ordner wählen, in dem die neue App liegt", tippen = { waehle.launch(null) }) }
+        }
         ordner?.firstOrNull()?.let { o ->
             val update = AppUpdate(c, SafOrdner(c, Uri.parse(o)))
             item { Updatebereich(aktion, update, angebot, hinweis) { a, h -> angebot = a; hinweis = h } }
         }
         abschnitt("Über die App")
-        item { Zeile("Verwendete Bausteine", "Lizenzen der freien Software in dieser App", tippen = { weg.zu(Seite.Lizenzen) }) }
+        gruppe { zeile { Zeile("Verwendete Bausteine", "Lizenzen der freien Software in dieser App", tippen = { weg.zu(Seite.Lizenzen) }) } }
     }
 }
 private const val UPDATE_ORDNER = "update_ordner"
@@ -86,14 +88,16 @@ private const val UPDATE_ORDNER = "update_ordner"
 @Composable fun LizenzenSeite(app: FotoApp, weg: Weg) {
     val schrift by app.lade { a -> a.resources.openRawResource(R.raw.schibsted_grotesk_ofl).bufferedReader().use { it.readText() } }
     Rahmen("Verwendete Bausteine", weg) {
-        item { Absatz("Diese App enthält freie Software und eine freie Schrift:") }
-        item { Zeile("smbj, mbassador, asn-one", "Zugriff auf das NAS. Apache-Lizenz 2.0 (smbj, asn-one), MIT-Lizenz (mbassador)") }
-        item { Zeile("Bouncy Castle", "Verschlüsselung. MIT-artige Bouncy-Castle-Lizenz, Copyright The Legion of the Bouncy Castle Inc.") }
-        item { Zeile("SLF4J", "Protokollschnittstelle. MIT-Lizenz, Copyright QOS.ch") }
-        item { Zeile("Kotlin, Kotlin Coroutines", "Apache-Lizenz 2.0, Copyright JetBrains s.r.o.") }
-        item { Zeile("AndroidX und Jetpack Compose", "Apache-Lizenz 2.0, Copyright The Android Open Source Project") }
-        item { Zeile("Schibsted Grotesk", "Schrift. SIL Open Font License 1.1, Copyright The Schibsted-Grotesk Project Authors") }
-        item { Trenner(); Absatz("Die Lizenztexte stehen unter apache.org/licenses/LICENSE-2.0 und opensource.org/license/mit. Die Lizenz der Schrift im Wortlaut:") }
+        item { Absatz("Diese App enthält freie Software und eine freie Schrift:"); Spacer(Modifier.padding(6.dp)) }
+        gruppe {
+            zeile { Zeile("smbj, mbassador, asn-one", "Zugriff auf das NAS. Apache-Lizenz 2.0 (smbj, asn-one), MIT-Lizenz (mbassador)") }
+            zeile { Zeile("Bouncy Castle", "Verschlüsselung. MIT-artige Bouncy-Castle-Lizenz, Copyright The Legion of the Bouncy Castle Inc.") }
+            zeile { Zeile("SLF4J", "Protokollschnittstelle. MIT-Lizenz, Copyright QOS.ch") }
+            zeile { Zeile("Kotlin, Kotlin Coroutines", "Apache-Lizenz 2.0, Copyright JetBrains s.r.o.") }
+            zeile { Zeile("AndroidX und Jetpack Compose", "Apache-Lizenz 2.0, Copyright The Android Open Source Project") }
+            zeile { Zeile("Schibsted Grotesk", "Schrift. SIL Open Font License 1.1, Copyright The Schibsted-Grotesk Project Authors") }
+        }
+        item { Absatz("Die Lizenztexte stehen unter apache.org/licenses/LICENSE-2.0 und opensource.org/license/mit. Die Lizenz der Schrift im Wortlaut:") }
         schrift?.let { item { Text(it, Modifier.padding(RAND, 8.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) } }
     }
 }

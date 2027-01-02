@@ -3,8 +3,8 @@ package de.fotoabgleich.app.ui
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyListScope
-import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -33,12 +33,11 @@ fun loeschenText(p: Ordnerpaar) = if (!p.loeschen) "Werden nicht übertragen" el
 }
 
 fun LazyListScope.loeschenSchalter(p: Ordnerpaar, aendere: (Boolean) -> Unit) {
-    abschnitt("Löschungen")
-    item { Schalter("Löschungen übertragen", loeschenText(p.copy(loeschen = true)) + ". Dort ist es nach ${Abgleich.PAPIERKORB_TAGE} Tagen endgültig weg.", p.loeschen, aendere) }
+    gruppe { zeile { Schalter("Löschungen übertragen", loeschenText(p.copy(loeschen = true)) + ". Dort ist es nach ${Abgleich.PAPIERKORB_TAGE} Tagen endgültig weg.", p.loeschen, aendere) } }
     if (p.loeschen) item {
-        if (p.richtung.hoch) Absatz("Achtung: Löschst du Fotos auf dem Handy, nur um Platz zu schaffen, verschwinden sie auch vom NAS.", androidx.compose.material3.MaterialTheme.colorScheme.onSurface)
+        if (p.richtung.hoch) Absatz("Achtung: Löschst du Fotos auf dem Handy, nur um Platz zu schaffen, verschwinden sie auch vom NAS.", MaterialTheme.colorScheme.onSurface)
         Absatz("Was bis zum nächsten Abgleich schon gelöscht ist, bleibt auf der anderen Seite. Bei ungewöhnlich vielen Löschungen fragt die App erst nach.")
-    }
+    } else item { Absatz("Ausgeschaltet löscht die App nichts, weder hier noch dort.") }
 }
 
 /** Die Nachfrage, wenn ungewöhnlich viel gelöscht wurde. */
@@ -73,13 +72,12 @@ fun LazyListScope.loeschenOffen(app: FotoApp, weg: Weg, p: Ordnerpaar, letzter: 
     fun hole(was: List<Geloeschtes>) { val p = paar ?: return; holen.starte({ app.laeufer.holeZurueck(p, was) }, { lade(); false }) { lade() } }
     LaunchedEffect(id) { lade() }
     val da = inhalt
-    Rahmen("Papierkorb", weg, unten = if (da.isNullOrEmpty()) null else { { Nebenknopf("Alle zurückholen", !holen.laeuft && !laden.laeuft) { alle = true } } }) {
-        item {
-            Aussage(
-                if (da == null) "Was wurde gelöscht?" else if (da.isEmpty()) "Der Papierkorb ist leer." else "${dateien(da.size)} im Papierkorb.",
-                if (da.isNullOrEmpty()) null else "Antippen legt eine Datei an ihren alten Platz zurück." + if (paar?.richtung == Richtung.BEIDE) " Beim nächsten Abgleich kommt sie auch wieder auf die andere Seite." else "",
-            )
-        }
+    Rahmen("Papierkorb", weg, unten = if (da.isNullOrEmpty()) null else { { Nebenknopf("Alle zurückholen", !holen.laeuft && !laden.laeuft) { alle = true } } }, kopf = {
+        Aussage(
+            if (da == null) "Was wurde gelöscht?" else if (da.isNotEmpty()) "${dateien(da.size)} im Papierkorb." else if (nasFehler != null) "Auf dem Handy ist er leer." else "Der Papierkorb ist leer.",
+            if (da.isNullOrEmpty()) null else "Antippen legt eine Datei an ihren alten Platz zurück." + if (paar?.richtung == Richtung.BEIDE) " Beim nächsten Abgleich kommt sie auch wieder auf die andere Seite." else "",
+        )
+    }) {
         if (laden.laeuft || holen.laeuft) item { LinearProgressIndicator(Modifier.fillMaxWidth().padding(RAND, 16.dp)) }
         (holen.fehler ?: laden.fehler)?.let { item { Fehlertext(it) } }
         nasFehler?.let { item { Fehlertext("Den Papierkorb auf dem NAS kann die App gerade nicht zeigen. $it."); Knoepfe { Nebenknopf("Noch einmal versuchen") { lade() } } } }
@@ -87,7 +85,7 @@ fun LazyListScope.loeschenOffen(app: FotoApp, weg: Weg, p: Ordnerpaar, letzter: 
             val hier = da.orEmpty().filter { it.amHandy == amHandy }
             if (hier.isEmpty()) continue
             abschnitt(titel)
-            items(hier, { "$amHandy${it.pfad}" }) { g -> Zeile(g.name, frist(g.am, app.laeufer.uhr()), "Zurückholen", tippen = { hole(listOf(g)) }) }
+            gruppe(hier, { "$amHandy${it.pfad}" }) { g -> Zeile(g.name, frist(g.am, app.laeufer.uhr()), "Zurückholen", tippen = { hole(listOf(g)) }) }
         }
     }
     if (alle) Frage("Alle zurückholen?", "${dateien(da?.size ?: 0)} ${if (da?.size == 1) "kommt" else "kommen"} an den alten Platz zurück.", "Zurückholen", { hole(da.orEmpty()) }, { alle = false })

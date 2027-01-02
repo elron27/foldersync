@@ -50,7 +50,7 @@ class LoeschenTest : AppTest() {
     }
     @Test fun `der Schalter wirkt erst fuer das, was danach geloescht wird, und gilt nach dem Speichern`() {
         repeat(10) { foto("A", "%02d.jpg".format(it)) }; val a = paar("A"); vonHand(a); loesche(handy("A"), "00.jpg")
-        zu(Seite.PaarBearbeiten(a)); rolle("Löschungen übertragen"); tippe("Löschungen übertragen"); rolle("nur um Platz zu schaffen"); ui.onNodeWithText("Die App löscht nichts", true).assertDoesNotExist()
+        zu(Seite.PaarBearbeiten(a)); rolle("Löschungen"); tippe("Löschungen"); tippe("Löschungen übertragen"); warte("nur um Platz zu schaffen"); tippe("Übernehmen"); ui.onNodeWithText("Die App löscht nichts", true).assertDoesNotExist()
         tippe("Speichern"); ui.waitUntil(5_000) { app.ablage.paar(a)!!.loeschen }; assertTrue(app.ablage.paar(a)!!.bestaetigt)
         lauf(a); loesche(handy("A"), "01.jpg"); lauf(a)
         assertEquals(1, letzter(a)!!.geloescht); assertEquals((0..9).filter { it != 1 }.map { "%02d.jpg".format(it) }, amNas("A")); assertEquals(listOf("01.jpg"), korb(File(nas, "A")))
@@ -105,14 +105,14 @@ class LoeschenTest : AppTest() {
     /** Schreibt Bilder der Ansichten zum Löschen, wenn BILDER_ORDNER gesetzt ist. Sie dienen nur der Durchsicht. */
     @Test fun `Bilder zum Loeschen`() {
         val o = System.getenv("BILDER_ORDNER")?.let { File(it, "loeschen").apply { mkdirs() } }
-        fun bild(name: String) { ui.waitForIdle(); Thread.sleep(300); ui.waitForIdle(); o?.let { val v = ui.activity.window.decorView; val b = android.graphics.Bitmap.createBitmap(v.width, v.height, android.graphics.Bitmap.Config.ARGB_8888); v.draw(android.graphics.Canvas(b)); File(it, "$name.png").outputStream().use { s -> b.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, s) } } }
+        fun bild(name: String) { ui.waitForIdle(); Thread.sleep(300); ui.waitForIdle(); o?.let { val v = org.robolectric.shadows.ShadowDialog.getLatestDialog()?.takeIf { d -> d.isShowing }?.window?.decorView ?: ui.activity.window.decorView; val b = android.graphics.Bitmap.createBitmap(v.width, v.height, android.graphics.Bitmap.Config.ARGB_8888); v.draw(android.graphics.Canvas(b)); File(it, "$name.png").outputStream().use { s -> b.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, s) } } }
         jetzt = System.currentTimeMillis() - 10 * TAG
         for ((ordner, n) in listOf("Wandern" to 24, "Garten" to 12, "Zoo" to 8)) repeat(n) { foto("Bilder", "$ordner/IMG_10%02d.jpg".format(it)) }
         val a = paar("Bilder") { it.copy(richtung = Richtung.BEIDE) }; vonHand(a)
-        zu(Seite.PaarBearbeiten(a)); rolle("Die App löscht nichts"); bild("1-schalter-aus"); tippe("Löschungen übertragen"); rolle("Für andere Ordner"); bild("2-schalter-an"); tippe("Speichern"); ui.waitUntil(5_000) { app.ablage.paar(a)!!.loeschen }; lauf(a)
+        zu(Seite.PaarBearbeiten(a)); rolle("Die App löscht nichts"); bild("1-bearbeiten"); tippe("Löschungen"); bild("1a-schalter-aus"); tippe("Löschungen übertragen"); bild("2-schalter-an"); tippe("Übernehmen"); tippe("Speichern"); ui.waitUntil(5_000) { app.ablage.paar(a)!!.loeschen }; lauf(a)
         loesche(handy("Bilder"), "Wandern/IMG_1003.jpg", "Garten/IMG_1001.jpg"); lauf(a); jetzt += 6 * TAG; loesche(File(nas, "Bilder"), "Zoo/IMG_1002.jpg"); lauf(a)
         zu(Seite.Papierkorb(a)); warte("3 Dateien im Papierkorb."); bild("3-papierkorb"); zu(Seite.Paar(a)); rolle("Papierkorb"); bild("4-ordnerpaar"); zu(Seite.LaufDetail(app.ablage.letzterLauf(a)!!.id)); warte("in den Papierkorb verschoben."); bild("5-verlauf")
         jetzt = System.currentTimeMillis() - TAG / 24; loesche(handy("Bilder"), *(10..22).map { "Wandern/IMG_10$it.jpg" }.toTypedArray()); lauf(a); assertEquals(13, letzter(a)!!.loeschenOffen)
-        zu(Seite.Start); warte("Bitte entscheiden."); bild("6-start-nachfrage"); zu(Seite.Paar(a)); warte("13 Dateien wurden"); bild("7-nachfrage"); tippe("Entscheiden"); warte("auch auf der anderen Seite löschen?"); bild("8-entscheiden")
+        zu(Seite.Start); warte("Bitte entscheiden."); bild("6-start-nachfrage"); zu(Seite.Paar(a)); warte("13 Dateien wurden"); warte("wartet auf Bestätigung zum Löschen."); bild("7-nachfrage"); tippe("Entscheiden"); warte("auch auf der anderen Seite löschen?"); bild("8-entscheiden")
     }
 }

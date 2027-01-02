@@ -3,13 +3,13 @@ package de.fotoabgleich.app.ui
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -17,11 +17,13 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import de.fotoabgleich.app.FotoApp
 import de.fotoabgleich.app.Konto
@@ -30,18 +32,20 @@ import de.fotoabgleich.app.Plan
 import de.fotoabgleich.app.dateien
 import de.fotoabgleich.app.datum
 import de.fotoabgleich.app.menge
+import de.fotoabgleich.app.tagText
 import de.fotoabgleich.app.text
+import de.fotoabgleich.app.uhrzeit
 import de.fotoabgleich.app.zahl
 import de.fotoabgleich.kern.Ergebnis
-import de.fotoabgleich.kern.Fortschritt
 import de.fotoabgleich.kern.Konfliktregel
-import de.fotoabgleich.kern.Phase
 import de.fotoabgleich.kern.Richtung
 import de.fotoabgleich.kern.Vorschau
 import de.fotoabgleich.kern.Zeitplan
+import de.fotoabgleich.kern.obersterOrdner
 import java.util.concurrent.atomic.AtomicBoolean
 
 fun Zeitplan?.text() = when (this) { null -> "nur von Hand"; Zeitplan.Stuendlich -> "stündlich"; is Zeitplan.Taeglich -> "täglich um $uhrzeit Uhr" }
+fun Konfliktregel.text() = when (this) { Konfliktregel.BEIDE_BEHALTEN -> "Beide Fassungen behalten"; Konfliktregel.NAS_GEWINNT -> "Die Fassung vom NAS gilt"; Konfliktregel.HANDY_GEWINNT -> "Die Fassung vom Handy gilt" }
 fun nasText(k: Konto?, ordner: String) = listOfNotNull(k?.freigabe ?: "?", ordner.ifEmpty { null }).joinToString("/")
 fun handyText(pfad: String): String = pfad.removePrefix(android.os.Environment.getExternalStorageDirectory().path).trim('/').ifEmpty { "Interner Speicher" }
 /** Die beiden Ordner in der Reihenfolge, in der die Dateien gehen. */
@@ -61,30 +65,13 @@ class Starter(private val app: FotoApp) {
 }
 @Composable fun rememberStart(app: FotoApp) = remember { Starter(app) }
 
-/** Name, Richtung und Stand eines Ordnerpaars, darunter der passende Knopf. */
-@Composable private fun PaarStand(app: FotoApp, weg: Weg, p: Ordnerpaar, konto: Konto?, laeuft: Boolean, f: Fortschritt?, start: Starter) {
-    val letzter by app.lade(p.id) { it.ablage.letzterLauf(p.id) }
-    val offen by app.lade(p.id, weg.besuch, laeuft) { if (laeuft) null else it.laeufer.offen(p) }
-    val gestoert = letzter?.takeIf { it.bericht.ergebnis !in setOf(Ergebnis.ERFOLGREICH, Ergebnis.LAEUFT) }
-    Aussage(p.titel)
-    Row(Modifier.fillMaxWidth().padding(RAND, 4.dp).semantics(mergeDescendants = true) { }, Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
-        Column(Modifier.weight(1f)) { Text("Handy", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant); Text(handyText(p.handyOrdner), style = MaterialTheme.typography.titleSmall) }
-        Strecke(
-            when { laeuft -> Streckenlage.UNTERWEGS; gestoert != null -> Streckenlage.GESTOERT; offen == 0 && p.zuletztVollstaendig != null -> Streckenlage.AKTUELL; else -> Streckenlage.WARTET },
-            if (f != null && f.bytesGesamt > 0) f.bytes.toFloat() / f.bytesGesamt else 0f,
-            p.richtung, !p.richtung.hoch || f != null && f.ordner.isNotEmpty() && f.ordner.all { it.offen == 0 },
-        )
-        Column(Modifier.weight(1f), horizontalAlignment = Alignment.End) { Text("NAS", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant); Text(nasText(konto, p.nasOrdner), style = MaterialTheme.typography.titleSmall, textAlign = androidx.compose.ui.text.style.TextAlign.End) }
+/** Die Strecke groß im Farbfeld, darunter beide Seiten mit ihrem Namen. */
+@Composable private fun GrosseStrecke(feld: Feldfarbe, lage: Streckenlage, anteil: Float, richtung: Richtung, holt: Boolean?, amHandy: String, amNas: String) = Column(Modifier.padding(top = 18.dp).fillMaxWidth()) {
+    Strecke(lage, anteil, richtung, holt, Modifier.fillMaxWidth(), 1.5f, feld.schrift, feld.schrift.copy(alpha = 0.35f), feld.schrift)
+    Row(Modifier.fillMaxWidth().padding(top = 8.dp), Arrangement.spacedBy(16.dp)) {
+        Column(Modifier.weight(1f).semantics(mergeDescendants = true) { }) { Text("Handy", style = MaterialTheme.typography.titleSmall); if (amHandy.isNotEmpty()) Text(amHandy, style = MaterialTheme.typography.labelSmall) }
+        Column(Modifier.weight(1f).semantics(mergeDescendants = true) { }, horizontalAlignment = Alignment.End) { Text("NAS", style = MaterialTheme.typography.titleSmall); if (amNas.isNotEmpty()) Text(amNas, style = MaterialTheme.typography.labelSmall, textAlign = TextAlign.End) }
     }
-    if (laeuft) {
-        Absatz(f.text(), MaterialTheme.colorScheme.onSurface)
-        Knoepfe { Nebenknopf("Abbrechen") { app.laeufer.brichAb(p.id) } }
-        return
-    }
-    if (p.richtung.hoch) offen?.let { Absatz(when (it) { 0 -> "Auf dem Handy ist nichts Neues."; 1 -> "1 Datei ist noch nicht auf dem NAS."; else -> "${zahl(it)} Dateien sind noch nicht auf dem NAS." }, MaterialTheme.colorScheme.onSurface) }
-    Absatz("Letzter vollständiger Abgleich: " + (p.zuletztVollstaendig?.let(::datum) ?: "noch keiner"))
-    gestoert?.let { l -> Fehlertext("Zuletzt ${l.bericht.ergebnis.text} (${datum(l.bericht.beginn)})" + if (l.bericht.ergebnis == Ergebnis.UNVOLLSTAENDIG) "" else ": ${l.bericht.text}") }
-    Knoepfe { if (!p.bestaetigt) Hauptknopf("Vorschau ansehen") { weg.zu(Seite.Vorschau(p.id)) } else Hauptknopf("Jetzt abgleichen") { start(listOf(p.id)) } }
 }
 
 @Composable fun PaarSeite(app: FotoApp, weg: Weg, id: Long) {
@@ -95,6 +82,8 @@ class Starter(private val app: FotoApp) {
     val fehlt by app.lade(id) { it.ablage.fehlendeAmNas(id) }
     val korb by app.lade(id) { it.ablage.hatPapierkorb(id, it.laeufer.uhr()) }
     val aktiv by app.laeufer.aktiv.collectAsState()
+    val laeuft = id in aktiv
+    val offen by app.lade(id, weg.besuch, laeuft) { a -> if (laeuft) null else a.ablage.paar(id)?.let(a.laeufer::offen) }
     val start = rememberStart(app)
     var loeschen by remember { mutableStateOf(false) }
     var ersetzen by remember { mutableStateOf(false) }
@@ -102,25 +91,58 @@ class Starter(private val app: FotoApp) {
     val p = paar
     if (geladen != null && p == null) { LaunchedEffect(Unit) { weg.zumStart() }; return }
     val ersetzenOffen = laeufe?.firstOrNull()?.bericht?.takeIf { it.ergebnis == Ergebnis.ERSETZEN_OFFEN }?.ersetzenOffen ?: 0
-    Rahmen("Ordnerpaar", weg, { TextButton({ weg.zu(Seite.PaarBearbeiten(id)) }, enabled = id !in aktiv) { Text("Bearbeiten") } }) {
+    val letzter = laeufe?.firstOrNull()
+    val gestoert = letzter?.takeIf { it.bericht.ergebnis !in setOf(Ergebnis.ERFOLGREICH, Ergebnis.LAEUFT) }
+    val f = aktiv[id]
+    val abgebrochen = gestoert?.bericht?.ergebnis == Ergebnis.ABGEBROCHEN
+    val feld = when { laeuft -> farben.laeuft; gestoert != null && !abgebrochen -> farben.fehler; else -> farben.ruhig }
+    Rahmen("Ordnerpaar", weg, { Kopfknopf("Bearbeiten", !laeuft) { weg.zu(Seite.PaarBearbeiten(id)) } }, feld = feld, kopf = p?.let { {
+        val aktuell = offen == 0 && p.zuletztVollstaendig != null && gestoert == null && !laeuft
+        Aussage(
+            when { laeuft -> "${p.titel} wird abgeglichen."; gestoert != null -> "${p.titel} ist nicht fertig."; !p.bestaetigt -> "${p.titel} wartet auf die Vorschau."; (offen ?: 0) > 0 -> "${p.titel} hat Neues."; aktuell -> "${p.titel} ist aktuell."; else -> "${p.titel}." },
+            if (laeuft) f.text() else listOfNotNull(
+                gestoert?.let { l ->
+                    val wann = datum(l.bericht.beginn)
+                    if (l.bericht.ergebnis in setOf(Ergebnis.ERSETZEN_OFFEN, Ergebnis.LOESCHEN_OFFEN)) "Der letzte Abgleich ($wann) ${l.bericht.ergebnis.text}."
+                    else "Zuletzt ${l.bericht.ergebnis.text} ($wann)" + if (l.bericht.ergebnis == Ergebnis.UNVOLLSTAENDIG || abgebrochen) "." else ": ${l.bericht.text.trimEnd('.')}."
+                },
+                offen?.takeIf { p.richtung.hoch }?.let { n -> when (n) { 0 -> "Auf dem Handy ist nichts Neues."; 1 -> "1 Datei ist noch nicht auf dem NAS."; else -> "${zahl(n)} Dateien sind noch nicht auf dem NAS." } },
+                "Letzter vollständiger Abgleich: " + (p.zuletztVollstaendig?.let { "${tagText(it, System.currentTimeMillis())}, ${uhrzeit(it)}." } ?: "noch keiner."),
+            ).joinToString(" "), feld,
+        )
+        GrosseStrecke(
+            feld, when { laeuft -> Streckenlage.UNTERWEGS; gestoert != null -> Streckenlage.GESTOERT; aktuell -> Streckenlage.AKTUELL; else -> Streckenlage.WARTET },
+            if (f != null && f.bytesGesamt > 0) f.bytes.toFloat() / f.bytesGesamt else 0f, p.richtung, !p.richtung.hoch || f != null && f.ordner.isNotEmpty() && f.ordner.all { it.offen == 0 }, handyText(p.handyOrdner), nasText(konto, p.nasOrdner),
+        )
+        Spacer(Modifier.height(18.dp))
+        val farbe = Feldfarbe(feld.schrift, feld.grund)
+        if (laeuft) Hauptknopf("Abbrechen", farbe = farbe) { app.laeufer.brichAb(id) }
+        else if (!p.bestaetigt) Hauptknopf("Vorschau ansehen", farbe = farbe) { weg.zu(Seite.Vorschau(id)) }
+        else Hauptknopf("Jetzt abgleichen", farbe = farbe) { start(listOf(id)) }
+    } }) {
         if (p == null) return@Rahmen
         item { Rechtehinweis(app, weg, netz = true, dateien = true) }
         start.hinweis?.let { item { Fehlertext(it) } }
         aktion.fehler?.let { item { Fehlertext(it) } }
-        if (ersetzenOffen > 0 && id !in aktiv) item {
+        if (ersetzenOffen > 0 && !laeuft) item {
             Hinweis((if (p.richtung.runter) "$ersetzenOffen schon abgeglichene Dateien haben sich geändert." else "$ersetzenOffen Dateien, die schon auf dem NAS liegen, haben sich auf dem Handy geändert.") + " Das sind ungewöhnlich viele. Beim Ersetzen bewahrt die App die bisherigen Fassungen auf.", "Ersetzen erlauben", { ersetzen = true }, "Dateien ansehen" to { laeufe?.firstOrNull()?.let { weg.zu(Seite.LaufDetail(it.id)) } ?: Unit })
         }
-        loeschenOffen(app, weg, p, laeufe?.firstOrNull(), id in aktiv, start)
-        item { PaarStand(app, weg, p, konto, id in aktiv, aktiv[id], start) }
-        item { Zeile("Richtung", p.richtung.text) }
-        if (p.richtung == Richtung.BEIDE) item { Zeile("Auf beiden Seiten geändert", when (p.konfliktregel) { Konfliktregel.BEIDE_BEHALTEN -> "Beide Fassungen behalten"; Konfliktregel.NAS_GEWINNT -> "Die Fassung vom NAS gilt"; Konfliktregel.HANDY_GEWINNT -> "Die Fassung vom Handy gilt" }) }
-        item { Zeile("Zeitplan", p.zeitplan.text() + (if (p.zeitplan != null && p.nurBeimLaden) ", nur beim Laden" else "") + (if (p.zeitplan != null && p.wlans.isNotEmpty()) ", nur im WLAN ${p.wlans.joinToString(" oder ")}" else "")) }
-        item { Zeile("Löschungen", loeschenText(p)) }
-        if (korb == true) item { Zeile("Papierkorb", "Gelöschtes bleibt hier 30 Tage", tippen = { weg.zu(Seite.Papierkorb(id)) }) }
-        fehlt?.takeIf { it.isNotEmpty() && p.richtung.hoch }?.let { f -> item { Zeile("Auf dem NAS nicht mehr da", if (f.size == 1) "1 Datei. Sie wurde nicht von selbst wieder hochgeladen." else "${f.size} Dateien. Sie wurden nicht von selbst wieder hochgeladen.", tippen = { weg.zu(Seite.FehltAmNas(id)) }) } }
+        loeschenOffen(app, weg, p, letzter, laeuft, start)
+        if (korb == true) gruppe { zeile { Zeile("Papierkorb", "Gelöschtes lässt sich hier 30 Tage lang zurückholen", tippen = { weg.zu(Seite.Papierkorb(id)) }) } }
+        fehlt?.takeIf { it.isNotEmpty() && p.richtung.hoch }?.let { f -> gruppe { zeile { Zeile("Auf dem NAS nicht mehr da", if (f.size == 1) "1 Datei. Sie wurde nicht von selbst wieder hochgeladen." else "${f.size} Dateien. Sie wurden nicht von selbst wieder hochgeladen.", tippen = { weg.zu(Seite.FehltAmNas(id)) }) } } }
         abschnitt("Letzte Abgleiche")
-        items(laeufe.orEmpty(), { it.id }) { LaufZeile(it, false) { weg.zu(Seite.LaufDetail(it.id)) } }
-        item { Knoepfe { Nebenknopf("Ganzer Verlauf") { weg.zu(Seite.Protokoll(id)) }; Nebenknopf("Ordnerpaar löschen", id !in aktiv) { loeschen = true } } }
+        gruppe {
+            laeufe.orEmpty().forEach { l -> zeile { LaufZeile(l, false) { weg.zu(Seite.LaufDetail(l.id)) } } }
+            zeile { Verweis("Ganzer Verlauf") { weg.zu(Seite.Protokoll(id)) } }
+        }
+        abschnitt("So ist es eingestellt")
+        gruppe {
+            zeile { Zeile("Richtung", p.richtung.text) }
+            if (p.richtung == Richtung.BEIDE) zeile { Zeile("Auf beiden Seiten geändert", p.konfliktregel.text()) }
+            zeile { Zeile("Löschungen", loeschenText(p)) }
+            zeile { Zeile("Zeitplan", p.zeitplan.text() + (if (p.zeitplan != null && p.nurBeimLaden) ", nur beim Laden" else "") + (if (p.zeitplan != null && p.wlans.isNotEmpty()) ", nur im WLAN ${p.wlans.joinToString(" oder ")}" else "")) }
+        }
+        item { Knoepfe { Nebenknopf("Ordnerpaar löschen", !laeuft) { loeschen = true } } }
     }
     if (loeschen) Frage("Ordnerpaar löschen?", "Alle Fotos auf dem Handy und auf dem NAS bleiben unverändert. Die App vergisst nur, dass sie diese beiden Ordner abgleichen soll.", "Löschen", {
         aktion.starte({ app.ablage.loeschePaar(id); Plan.richteEin(app) }) { weg.zumStart() }
@@ -140,49 +162,71 @@ class Starter(private val app: FotoApp) {
     fun lade() { v = null; aktion.starte({ app.ablage.paar(id)?.let { p -> app.laeufer.vorschau(p, stopp::get).let { x -> Triple(p, x, app.laeufer.platzNach(p, x.bytesHolen)) } } }) { it?.let { (p, x, frei) -> paar = p; platz = frei; v = x } } }
     LaunchedEffect(id) { lade() }
     DisposableEffect(id) { onDispose { stopp.set(true) } }
-    Rahmen("Vorschau", weg, unten = v?.let { { Hauptknopf("Abgleich starten") { aktion.starte({ app.ablage.bestaetige(id) }) { start(listOf(id)); if (start.hinweis == null) weg.zumStart() } } } }) {
-        item { Aussage(v?.let { x -> vorschauTitel(x, paar!!.richtung) } ?: "Was wäre zu tun?", "So würde der nächste Abgleich ablaufen. Bis zum Start verändert die App nichts.") }
+    val ordner = remember(v) { v?.let(::vorschauOrdner).orEmpty() }
+    var alle by rememberSaveable { mutableStateOf(false) }
+    val farbe = rememberOrdnerfarben(app, ordner.map { id to it.name })
+    val feld = farben.ruhig
+    Rahmen("Vorschau", weg, unten = v?.let { { Hauptknopf("Abgleich starten") { aktion.starte({ app.ablage.bestaetige(id) }) { start(listOf(id)); if (start.hinweis == null) weg.zumStart() } } } }, kopf = {
+        val x = v
+        Aussage(x?.let { vorschauTitel(it, paar!!.richtung) } ?: "Was wäre zu tun?", "Bis zum Start verändert die App nichts.")
+        if (x != null) {
+            val r = paar!!.richtung
+            fun bekommt(hierhin: Boolean, n: Int, bytes: Long) = when { !hierhin -> ""; n == 0 -> "bekommt nichts Neues"; else -> "bekommt ${zahl(n)}, ${menge(bytes).replace(' ', '\u00a0')}" }
+            val holt = when { x.holen.isEmpty() -> !r.hoch; x.uebertragen.isEmpty() -> true; else -> null }
+            GrosseStrecke(feld, if (x.uebertragen.isEmpty() && x.holen.isEmpty()) Streckenlage.AKTUELL else Streckenlage.UNTERWEGS, 1f, r, holt, bekommt(r.runter, x.holen.size, x.bytesHolen), bekommt(r.hoch, x.uebertragen.size, x.bytes))
+        }
+    }) {
         item { Rechtehinweis(app, weg, netz = true, dateien = true) }
         start.hinweis?.let { item { Fehlertext(it) } }
         aktion.fehler?.let { item { Fehlertext(it); Knoepfe { Nebenknopf("Noch einmal versuchen") { lade() } } } }
-        if (aktion.laeuft) item { LinearProgressIndicator(Modifier.fillMaxWidth().padding(RAND, 16.dp)); Absatz("Vergleicht Handy und NAS") }
+        if (aktion.laeuft) item { Absatz("Vergleicht Handy und NAS"); LinearProgressIndicator(Modifier.fillMaxWidth().padding(RAND, 16.dp)) }
         val x = v ?: return@Rahmen
         val r = paar!!.richtung
-        if (r.runter && x.holen.isNotEmpty() && platz < 0) item { Fehlertext("Auf dem Handy reicht der freie Speicherplatz nicht für alles. Es fehlen ${menge(-platz)}. Die App hört rechtzeitig auf, die übrigen Fotos bleiben auf dem NAS.") }
-        if (r.hoch) item { Zeile(if (r.runter) "Zum NAS" else "Übertragen", "Neu auf dem Handy", if (x.uebertragen.isEmpty()) "0" else "${x.uebertragen.size} (${menge(x.bytes)})") }
-        if (r.runter) item { Zeile("Zum Handy", "Neu auf dem NAS", if (x.holen.isEmpty()) "0" else "${x.holen.size} (${menge(x.bytesHolen)})") }
-        item { Zeile("Übernehmen", "Liegt schon mit gleichem Namen und gleicher Größe auf ${if (r.runter) "beiden Seiten" else "dem NAS"}. Die App vergleicht einmalig den Inhalt, das kann bei vielen Dateien dauern.", "${x.uebernehmen.size}") }
-        item { Zeile("Auslassen", if (r.runter) "Unter diesem Namen liegt auf der anderen Seite eine andere Datei. Beide bleiben unberührt." else "Auf dem NAS liegt unter diesem Namen eine andere Datei. Sie bleibt unberührt.", "${x.auslassen.size}") }
-        if (x.gefiltert > 0) item { Zeile("Durch Filter ausgeschlossen", null, "${x.gefiltert}") }
-        liste("Ausgelassen", x.auslassen.map { it.pfad })
-        liste(if (r.runter) "Kommt auf das NAS" else "Wird übertragen", x.uebertragen.map { it.pfad })
-        liste("Kommt auf das Handy", x.holen.map { it.pfad })
-        liste("Wird übernommen", x.uebernehmen)
+        if (r.runter && x.holen.isNotEmpty() && platz < 0) item { Fehlertext("Auf dem Handy reicht der freie Speicherplatz nicht für alles. Es fehlen ${menge(-platz)}. Die App hört rechtzeitig auf, die übrigen Fotos bleiben auf dem NAS."); Spacer(Modifier.height(12.dp)) }
+        gruppe {
+            (if (alle || ordner.size <= KURZ + 1) ordner else ordner.take(KURZ)).forEach { o -> zeile { VorschauZeile(o, o.name.ifEmpty { paar!!.titel }, r, farbe(id, o.name)) } }
+            if (ordner.size > KURZ + 1) zeile { Verweis(if (alle) "Weniger Ordner zeigen" else "Alle ${ordner.size} Ordner") { alle = !alle } }
+        }
+        gruppe {
+            if (x.uebernehmen.isNotEmpty()) zeile { Klappzeile({ x.uebernehmen }) { Zeile(if (r.runter) "Schon auf beiden Seiten" else "Schon auf dem NAS", "Gleicher Name und gleiche Größe. Die App vergleicht einmalig den Inhalt, das kann dauern.", zahl(x.uebernehmen.size)) } }
+            if (x.auslassen.isNotEmpty()) zeile { Klappzeile({ x.auslassen.map { it.pfad } }) { Zeile("Ausgelassen", if (r.runter) "Auf der anderen Seite liegt unter diesem Namen eine andere Datei. Beide bleiben unberührt." else "Auf dem NAS liegt unter diesem Namen eine andere Datei. Sie bleibt unberührt.", zahl(x.auslassen.size)) } }
+            if (x.gefiltert > 0) zeile { Zeile("Durch Filter ausgeschlossen", null, zahl(x.gefiltert)) }
+        }
+    }
+}
+/** So viele Ordner zeigt die Vorschau, der Rest erst auf Wunsch. */
+private const val KURZ = 7
+/** Was in einem Ordner zu tun ist, mit Namen ohne den Ordner davor. */
+private class Vorschauordner(val name: String, val hoch: List<String>, val runter: List<String>)
+private fun vorschauOrdner(x: Vorschau): List<Vorschauordner> {
+    val hoch = x.uebertragen.map { it.pfad }.groupBy(::obersterOrdner); val runter = x.holen.map { it.pfad }.groupBy(::obersterOrdner)
+    fun namen(o: String, m: Map<String, List<String>>) = m[o].orEmpty().map { it.removePrefix("$o/") }
+    return (hoch.keys + runter.keys).map { Vorschauordner(it, namen(it, hoch), namen(it, runter)) }.sortedWith(compareByDescending<Vorschauordner> { it.hoch.size + it.runter.size }.thenBy { it.name.lowercase() })
+}
+@Composable private fun VorschauZeile(o: Vorschauordner, name: String, r: Richtung, farbe: Color) {
+    val beide = o.hoch.isNotEmpty() && o.runter.isNotEmpty(); val holt = o.hoch.isEmpty()
+    Klappzeile({ if (beide) listOf("Zum NAS:") + o.hoch + "Zum Handy:" + o.runter else o.hoch + o.runter }) {
+        Streckenzeile(name, if (beide) "${zahl(o.hoch.size)} zum NAS, ${zahl(o.runter.size)} zum Handy" else null, farbe, strecke = { Strecke(Streckenlage.UNTERWEGS, 0.5f, r, if (beide) null else holt, farbe = farbe) }) {
+            Schild(if (beide) "${zahl(o.hoch.size + o.runter.size)} neu" else if (holt) "${zahl(o.runter.size)} zum Handy" else "${zahl(o.hoch.size)} zum NAS", farbe)
+        }
     }
 }
 private fun vorschauTitel(x: Vorschau, r: Richtung): String {
     val hoch = x.uebertragen.size; val runter = x.holen.size
     return when {
-        hoch > 0 && runter > 0 -> "${dateien(hoch)} zum NAS, ${zahl(runter)} zum Handy."
+        hoch > 0 && runter > 0 -> "${dateien(hoch)} zum NAS, ${zahl(runter)}\u00a0zum\u00a0Handy."
         hoch > 0 -> "${dateien(hoch)} zum NAS."
         runter > 0 -> "${dateien(runter)} zum Handy."
         else -> when (r) { Richtung.ZUM_NAS -> "Nichts Neues für das NAS."; Richtung.ZUM_HANDY -> "Nichts Neues für das Handy."; Richtung.BEIDE -> "Auf beiden Seiten nichts Neues." }
     }
 }
-private fun androidx.compose.foundation.lazy.LazyListScope.liste(titel: String, pfade: List<String>) {
-    if (pfade.isEmpty()) return
-    abschnitt(titel)
-    items(pfade.take(200)) { Absatz(it) }
-    if (pfade.size > 200) item { Absatz("und ${pfade.size - 200} weitere") }
-}
-
 @Composable fun FehltSeite(app: FotoApp, weg: Weg, id: Long) {
     val fehlt by app.lade(id) { it.ablage.fehlendeAmNas(id) }
     val aktion = rememberAktion()
     var alle by remember { mutableStateOf(false) }
     Rahmen("Auf dem NAS nicht mehr da", weg, unten = { Nebenknopf("Alle wieder hochladen", fehlt.orEmpty().any { !it.second }) { alle = true } }) {
-        item { Absatz("Diese Dateien hat die App übertragen, auf dem NAS wurden sie danach gelöscht oder verschoben. Antippen lädt eine Datei beim nächsten Abgleich wieder hoch.") }
-        items(fehlt.orEmpty(), { it.first }) { (pfad, erneut) -> Zeile(pfad, if (erneut) "Wird beim nächsten Abgleich hochgeladen" else null, tippen = if (erneut) null else ({ aktion.starte({ app.ablage.ladeErneut(id, listOf(pfad)) }) { } })) }
+        item { Absatz("Diese Dateien hat die App übertragen, auf dem NAS wurden sie danach gelöscht oder verschoben. Antippen lädt eine Datei beim nächsten Abgleich wieder hoch."); Spacer(Modifier.height(12.dp)) }
+        gruppe(fehlt.orEmpty(), { it.first }) { (pfad, erneut) -> Zeile(pfad, if (erneut) "Wird beim nächsten Abgleich hochgeladen" else null, tippen = if (erneut) null else ({ aktion.starte({ app.ablage.ladeErneut(id, listOf(pfad)) }) { } })) }
     }
     if (alle) Frage("Alle wieder hochladen?", "Beim nächsten Abgleich kommen ${fehlt?.size ?: 0} Dateien wieder auf das NAS.", "Hochladen", { aktion.starte({ app.ablage.ladeErneut(id, fehlt.orEmpty().map { it.first }) }) { } }, { alle = false })
 }

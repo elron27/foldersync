@@ -1,6 +1,6 @@
 # Fotoabgleich
 
-Werbefreie Android-App, die neue Fotos und Videos zwischen Handy und NAS kopiert: vom Handy zum NAS, vom NAS zum Handy oder in beide Richtungen. Sie löscht nie etwas, weder auf dem Handy noch auf dem NAS.
+Werbefreie Android-App, die neue Fotos und Videos zwischen Handy und NAS kopiert: vom Handy zum NAS, vom NAS zum Handy oder in beide Richtungen. Löschungen überträgt sie nur, wenn das für ein Ordnerpaar eingeschaltet ist. Ab Werk ist es aus.
 
 ## Aufbau
 | Ordner | Inhalt |
@@ -16,8 +16,9 @@ Werbefreie Android-App, die neue Fotos und Videos zwischen Handy und NAS kopiert
 So schützt die App vorhandene Dateien:
 - Jede Datei entsteht am Ziel zuerst im Ordner `.fotoabgleich/teile`. Die App liest sie zurück, vergleicht die SHA-256 und gibt ihr erst dann den endgültigen Namen.
 - Ersetzt wird nur, was die App schon einmal abgeglichen hat. Die bisherige Fassung bleibt auf derselben Seite in `.fotoabgleich/ersetzte-fassungen`.
-- Die Schnittstellen zum Handy und zum NAS können nur eigene Teildateien löschen. Geht ein Ordnerpaar nur vom Handy zum NAS, bekommt der Abgleich für das Handy gar keinen Schreibzugriff.
-- Was auf dem Handy gelöscht wurde, bleibt auf dem NAS und kommt nicht von selbst zurück.
+- Die Schnittstellen zum Handy und zum NAS können nur löschen, was im Ordner `.fotoabgleich` liegt (eigene Teildateien und der Papierkorb), und leere Ordner. Eine Datei des Nutzers können sie nur umbenennen oder verschieben. Geht ein Ordnerpaar nur vom Handy zum NAS, bekommt der Abgleich für das Handy gar keinen Schreibzugriff.
+- Was auf dem Handy gelöscht wurde, bleibt ohne den Schalter „Löschungen übertragen“ auf dem NAS und kommt nicht von selbst zurück.
+- Mit dem Schalter kommt Gelöschtes auf der anderen Seite in `.fotoabgleich/papierkorb` und lässt sich dort 30 Tage zurückholen. Es zählt nur, was nach dem Einschalten gelöscht wurde und auf der anderen Seite unverändert ist. Ist eine Seite nicht vollständig lesbar, wird nichts gelöscht. Bei mehr als 25 Dateien oder 10 % am Tag (bei kleinen Ordnerpaaren mehr als 4 Dateien), oder wenn auf einer Seite gar nichts mehr da ist, fragt die App erst.
 - Wurde ein Foto seit dem letzten Abgleich auf beiden Seiten geändert, bleiben beide Fassungen erhalten. Welche den Namen behält, legt das Ordnerpaar fest.
 
 ## Bauen und testen
@@ -38,10 +39,10 @@ Das Tempo in einem nachgeahmten WLAN zeigt `TempoTest`: `python3 testserver/wlan
 |---|---|
 | `SMB_PORT`, `SMB_DATEN` | Erster Port und Arbeitsordner aus `testserver/start.sh` |
 | `SMB_WLAN_PORT` | Port von `testserver/wlan.py`, nur für `TempoTest` |
-| `BILDER_ORDNER` | Dorthin schreibt `OberflaecheTest` Bilder aller Ansichten |
+| `BILDER_ORDNER` | Dorthin schreiben `OberflaecheTest` und `LoeschenTest` Bilder aller Ansichten |
 | `APP_KEYSTORE`, `APP_KEYSTORE_PASSWORT` | Signaturschlüssel der App, Alias `fotoabgleich`. Er liegt außerhalb des Repositorys |
 
 ## Oberfläche
-Farben, Schrift, Symbole und die Strecke zwischen Handy und NAS stehen in `app/src/main/kotlin/de/fotoabgleich/app/ui/Aussehen.kt`. Die Schrift Schibsted Grotesk liegt samt ihrer Lizenz (SIL Open Font License 1.1) in `app/src/main/res`.
+Farben, Schrift, Symbole und die Strecke zwischen Handy und NAS stehen in `app/src/main/kotlin/de/fotoabgleich/app/ui/Aussehen.kt`. Jeder Ordner behält eine eigene Farbe, die Nummern dafür merkt sich `Ablage.farbnummern`. Die Schrift Schibsted Grotesk liegt samt ihrer Lizenz (SIL Open Font License 1.1) in `app/src/main/res`.
 
 Jede ausgelieferte Version braucht einen höheren `versionCode` in `app/build.gradle.kts` und denselben Schlüssel, sonst lehnt Android das Update ab.
