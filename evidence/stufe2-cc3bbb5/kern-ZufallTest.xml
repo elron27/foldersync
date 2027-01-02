@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="de.fotoabgleich.kern.ZufallTest" tests="16" skipped="0" failures="0" errors="0" timestamp="2027-01-02T07:42:43.909Z" hostname="vm" time="129.778">
+  <properties/>
+  <testcase name="Zufallsfolgen mit Holen 1" classname="de.fotoabgleich.kern.ZufallTest" time="47.105"/>
+  <testcase name="Zufallsfolgen 5" classname="de.fotoabgleich.kern.ZufallTest" time="38.652"/>
+  <testcase name="Zufallsfolgen mit Holen 5" classname="de.fotoabgleich.kern.ZufallTest" time="49.208"/>
+  <testcase name="Zufallsfolgen 6" classname="de.fotoabgleich.kern.ZufallTest" time="34.093"/>
+  <testcase name="Zufallsfolgen mit Holen 2" classname="de.fotoabgleich.kern.ZufallTest" time="40.579"/>
+  <testcase name="Zufallsfolgen mit Holen 8" classname="de.fotoabgleich.kern.ZufallTest" time="40.301"/>
+  <testcase name="Zufallsfolgen 7" classname="de.fotoabgleich.kern.ZufallTest" time="21.806"/>
+  <testcase name="Zufallsfolgen mit Holen 3" classname="de.fotoabgleich.kern.ZufallTest" time="18.367"/>
+  <testcase name="Zufallsfolgen mit Holen 4" classname="de.fotoabgleich.kern.ZufallTest" time="17.952"/>
+  <testcase name="Zufallsfolgen 1" classname="de.fotoabgleich.kern.ZufallTest" time="13.809"/>
+  <testcase name="Zufallsfolgen 4" classname="de.fotoabgleich.kern.ZufallTest" time="15.129"/>
+  <testcase name="Zufallsfolgen 2" classname="de.fotoabgleich.kern.ZufallTest" time="14.694"/>
+  <testcase name="Zufallsfolgen mit Holen 6" classname="de.fotoabgleich.kern.ZufallTest" time="16.659"/>
+  <testcase name="Zufallsfolgen mit Holen 7" classname="de.fotoabgleich.kern.ZufallTest" time="17.391"/>
+  <testcase name="Zufallsfolgen 3" classname="de.fotoabgleich.kern.ZufallTest" time="13.742"/>
+  <testcase name="Zufallsfolgen 8" classname="de.fotoabgleich.kern.ZufallTest" time="11.622"/>
+</testsuite>
