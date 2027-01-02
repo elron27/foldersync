@@ -238,8 +238,8 @@ class SmbZiel internal constructor(zugang: Zugang, ordner: String, oeffne: (Stri
         override fun warte() = smb { while (unterwegs.isNotEmpty()) warteAufErsten(); warteAufPlatte(); gesichert = sichereVoraus(datei) }
         private fun warteAufPlatte() {
             val antwort = (gesichert ?: return).get(WARTEN_S, TimeUnit.SECONDS)
-            gesichert = null
             if (antwort.header.statusCode != NtStatus.STATUS_SUCCESS.value) throw SMBApiException(antwort.header, "Sichern abgelehnt")
+            gesichert = null
         }
         override fun lies(stopp: () -> Boolean, nimm: (ByteArray, Int) -> Unit) = smb { liesVoraus(datei, groesse, voraus, stopp, nimm) }
         override fun setzeZeit(ms: Long) = smb {

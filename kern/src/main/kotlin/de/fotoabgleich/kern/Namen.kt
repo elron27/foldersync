@@ -22,11 +22,11 @@ object Namen {
     /** Papierkorb und Vorschaubilder verschiedener Hersteller, dazu Androids Kennzeichen für Papierkorb und Unfertiges. */
     private val papierkorb = setOf(".thumbnails", ".trash", ".trashed", ".globaltrash", ".gallery2", ".recyclebin", ORDNER)
     fun handyOrdnerAuslassen(name: String) = name.lowercase(Locale.ROOT) in papierkorb || handyDateiAuslassen(name)
-    /** ".nomedia" hält nur die Galerie fern. Android schreibt von sich aus hinein, sie käme sonst immer wieder als geändert an die Reihe. */
-    fun handyDateiAuslassen(name: String) = name.startsWith(".trashed-") || name.startsWith(".pending-") || name == ".nomedia"
+    fun handyDateiAuslassen(name: String) = name.startsWith(".trashed-") || name.startsWith(".pending-")
     fun handyPfadAuslassen(pfad: String): Boolean {
         val teile = pfad.split('/')
-        return handyDateiAuslassen(teile.last()) || teile.dropLast(1).any(::handyOrdnerAuslassen)
+        // Die Datei ".nomedia" hält nur die Galerie fern. Android schreibt von sich aus hinein, sie käme sonst immer wieder als geändert an die Reihe.
+        return teile.last() == ".nomedia" || handyDateiAuslassen(teile.last()) || teile.dropLast(1).any(::handyOrdnerAuslassen)
     }
 
     /** Das NAS unterscheidet Groß- und Kleinschreibung nicht, und Umlaute gibt es in zwei Schreibweisen. */
