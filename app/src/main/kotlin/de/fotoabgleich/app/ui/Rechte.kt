@@ -49,20 +49,29 @@ private fun Context.paketseite(aktion: String) = startActivity(Intent(aktion, Ur
 fun Context.akkuBeschraenkt() = !getSystemService(PowerManager::class.java).isIgnoringBatteryOptimizations(packageName)
 fun istHonor() = Build.MANUFACTURER.equals("honor", true) || Build.MANUFACTURER.equals("huawei", true)
 
-/** Zeigt das wichtigste fehlende Recht und führt direkt zur passenden Einstellung. */
-@Composable fun Rechtehinweis(app: FotoApp, weg: Weg, netz: Boolean, dateien: Boolean) {
+/** Ein fehlendes Recht und der Weg zur passenden Einstellung. */
+class Mangel(val titel: String, val text: String, val knopf: String, /** Ohne das Recht startet kein Abgleich. */ val blockiert: Boolean, val behebe: () -> Unit)
+
+/** Das wichtigste fehlende Recht oder null. */
+@Composable fun rechtemangel(app: FotoApp, weg: Weg, netz: Boolean, dateien: Boolean): Mangel? {
     val c = LocalContext.current
     val frage = rememberRechte { weg.wiederDa() }
     @Suppress("UNUSED_EXPRESSION") weg.besuch // liest den Zähler, damit der Hinweis nach der Rückkehr verschwindet
-    val fehlt = if (dateien) app.fehlendesLeserecht() else null
-    when {
-        fehlt == Fehlerart.BERECHTIGUNG_DATEIEN -> Hinweis("Die App darf die Fotos noch nicht lesen. Ohne den Zugriff auf alle Dateien startet kein Abgleich.", "Zugriff erlauben", { c.paketseite(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION) })
-        fehlt == Fehlerart.BERECHTIGUNG_MEDIEN -> Hinweis("Der Zugriff auf Fotos und Videos fehlt oder gilt nur für ausgewählte. Bitte „Alle zulassen“ wählen, sonst startet kein Abgleich.", "Zugriff erlauben", { frage(listOf(READ_MEDIA_IMAGES, READ_MEDIA_VIDEO, ACCESS_MEDIA_LOCATION)) })
-        fehlt == Fehlerart.BERECHTIGUNG_STANDORT -> Hinweis("Ohne das Recht auf Standortdaten würde Android den Aufnahmeort aus den Fotos entfernen. Deshalb startet kein Abgleich.", "Recht erteilen", { frage(listOf(READ_MEDIA_IMAGES, READ_MEDIA_VIDEO, ACCESS_MEDIA_LOCATION)) })
-        netz && !app.darfLokalesNetz() -> Hinweis("Die App darf das lokale Netz nicht benutzen und erreicht das NAS deshalb nicht.", "Zugriff erlauben", { frage(listOf(LOKALES_NETZ)) })
-        dateien && !app.darf(POST_NOTIFICATIONS) -> Hinweis("Ohne Benachrichtigungen bleibt ein fehlgeschlagener Abgleich unbemerkt.", "Benachrichtigungen erlauben", { frage(listOf(POST_NOTIFICATIONS)) })
+    val medien = listOf(READ_MEDIA_IMAGES, READ_MEDIA_VIDEO, ACCESS_MEDIA_LOCATION)
+    return when (if (dateien) app.fehlendesLeserecht() else null) {
+        Fehlerart.BERECHTIGUNG_DATEIEN -> Mangel("Die App darf die Fotos noch nicht lesen.", "Ohne den Zugriff auf alle Dateien startet kein Abgleich.", "Zugriff erlauben", true) { c.paketseite(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION) }
+        Fehlerart.BERECHTIGUNG_MEDIEN -> Mangel("Die App sieht nicht alle Fotos.", "Der Zugriff auf Fotos und Videos fehlt oder gilt nur für ausgewählte. Bitte „Alle zulassen“ wählen, sonst startet kein Abgleich.", "Zugriff erlauben", true) { frage(medien) }
+        Fehlerart.BERECHTIGUNG_STANDORT -> Mangel("Der Aufnahmeort ginge verloren.", "Ohne das Recht auf Standortdaten würde Android ihn aus den Fotos entfernen. Deshalb startet kein Abgleich.", "Recht erteilen", true) { frage(medien) }
+        else -> when {
+            netz && !app.darfLokalesNetz() -> Mangel("Die App darf nicht ins Heimnetz.", "Ohne das Recht für das lokale Netz erreicht sie das NAS nicht.", "Zugriff erlauben", true) { frage(listOf(LOKALES_NETZ)) }
+            dateien && !app.darf(POST_NOTIFICATIONS) -> Mangel("Fehler bleiben unbemerkt.", "Ohne Benachrichtigungen meldet die App einen fehlgeschlagenen Abgleich nur hier.", "Benachrichtigungen erlauben", false) { frage(listOf(POST_NOTIFICATIONS)) }
+            else -> null
+        }
     }
 }
+/** Zeigt das wichtigste fehlende Recht und führt direkt zur passenden Einstellung. */
+@Composable fun Rechtehinweis(app: FotoApp, weg: Weg, netz: Boolean, dateien: Boolean) = rechtemangel(app, weg, netz, dateien)?.let { Mangelhinweis(it) } ?: Unit
+@Composable fun Mangelhinweis(m: Mangel) = Hinweis("${m.titel} ${m.text}", m.knopf, m.behebe)
 
 /** Nennt ausgebliebene Abgleiche und die Ursache, die der Nutzer beheben kann. */
 @Composable fun Zeitplanhinweis(app: FotoApp, weg: Weg, paare: List<Ordnerpaar>) {

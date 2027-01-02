@@ -5,6 +5,7 @@ import android.content.Intent
 import android.os.Build
 import android.os.PowerManager
 import android.provider.Settings
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
@@ -20,11 +21,13 @@ import de.fotoabgleich.kern.Ergebnis
 import de.fotoabgleich.kern.Fehler
 import de.fotoabgleich.kern.Fehlerart
 import de.fotoabgleich.kern.Fortschritt
+import de.fotoabgleich.kern.Ordnerstand
 import de.fotoabgleich.kern.Phase
 import de.fotoabgleich.kern.Zeitplan
 import org.junit.Rule
 import org.junit.Test
 import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
 import org.robolectric.util.ReflectionHelpers
 import java.time.LocalTime
 import kotlin.concurrent.thread
@@ -48,8 +51,8 @@ class OberflaecheTest : AppTest() {
         tippe("NAS verbinden")
         for ((feld, wert) in listOf("Adresse des NAS" to "nas.example", "Freigegebener Ordner" to "fotos", "Benutzer" to "ich", "Passwort" to "geheim")) { rolle(feld); ui.onNode(hasText(feld) and androidx.compose.ui.test.hasSetTextAction()).performTextInput(wert) }
         tippe("Speichern"); tippe("Ordnerpaar anlegen")
-        tippe("Vom Handy"); tippe("DCIM"); tippe("Kamera"); tippe("Diesen Ordner wählen")
-        tippe("Auf das NAS"); tippe("Handy"); tippe("Diesen Ordner wählen"); tippe("Weiter zur Vorschau")
+        tippe("Ordner wählen"); tippe("DCIM"); tippe("Kamera"); tippe("Diesen Ordner wählen")
+        tippe("NAS-Ordner wählen"); tippe("Handy"); tippe("Diesen Ordner wählen"); tippe("Vorschau ansehen")
         warte("Abgleich starten", false)
         assertEquals(listOf("b.jpg"), amNas("Handy"))
         ui.onNodeWithText("1 (5 Byte)").assertIsDisplayed()
@@ -58,7 +61,7 @@ class OberflaecheTest : AppTest() {
         val auftrag = app.getSystemService(android.app.job.JobScheduler::class.java).let { js -> ui.waitUntil(5_000) { js.allPendingJobs.isNotEmpty() }; js.allPendingJobs.single() }
         assertTrue(auftrag.isUserInitiated); val id = app.ablage.paare().single().id
         assertEquals(listOf(id), auftrag.extras.getLongArray(Plan.PAARE)!!.toList())
-        vonHand(id); warte("Alles übertragen"); assertEquals(listOf("a.jpg", "b.jpg"), amNas("Handy"))
+        vonHand(id); warte("Auf dem Handy ist nichts Neues"); assertEquals(listOf("a.jpg", "b.jpg"), amNas("Handy"))
         assertEquals("geheim", app.tresor.entschluessele(app.ablage.passwort(konto())!!))
     }
 
@@ -67,7 +70,7 @@ class OberflaecheTest : AppTest() {
         val halt = java.util.concurrent.CountDownLatch(1); val n = java.util.concurrent.atomic.AtomicInteger()
         zielHuelle = { z -> object : de.fotoabgleich.kern.Ziel by z { override fun teildatei(name: String, fortsetzen: Boolean, voraus: Int): de.fotoabgleich.kern.Teildatei { if (n.incrementAndGet() == 5) halt.await(); return z.teildatei(name, fortsetzen, voraus) } } }
         val t = thread { vonHand(a) }
-        try { warte("4 übertragen, noch 6 offen") } finally { halt.countDown() }
+        try { warte("4 von 10 Dateien sind auf dem NAS angekommen, 6 sind noch offen") } finally { halt.countDown() }
         t.join(); assertEquals(10, letzter(a)!!.dateien)
     }
 
@@ -85,7 +88,7 @@ class OberflaecheTest : AppTest() {
 
     @Test fun SR_e9f716_AK_m87b_der_Hinweis_fuehrt_zur_passenden_Einstellung() {
         paar("A"); rechte(alleDateien = false); zu(Seite.Start); warte("darf die Fotos noch nicht lesen")
-        ui.onNodeWithText("darf die Fotos noch nicht lesen", true).performClick()
+        tippe("Zugriff erlauben")
         gestartet()!!.let { assertEquals(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION, it.action); assertEquals("package:${app.packageName}", it.dataString) }
     }
     @Test fun `bei nur ausgewaehlten Fotos fragt der Hinweis das volle Recht ab`() {
@@ -93,7 +96,7 @@ class OberflaecheTest : AppTest() {
         assertTrue(READ_MEDIA_IMAGES in shadowOf(ui.activity).lastRequestedPermission!!.requestedPermissions)
     }
 
-    private fun planEinschalten(): Long { val a = paar("A"); zu(Seite.PaarBearbeiten(a)); tippe("Stündlich"); tippe("Speichern"); return a }
+    private fun planEinschalten(): Long { val a = paar("A"); zu(Seite.PaarBearbeiten(a)); tippe("nur von Hand"); tippe("Stündlich"); tippe("Übernehmen"); tippe("Speichern"); return a }
     @Test fun SR_dd047d_AK_rk8x_beim_Zeitplan_fuehrt_ein_Hinweis_zur_Akkueinstellung() {
         akku(false); hersteller("Google"); planEinschalten()
         warte("Android schränkt die App zurzeit ein"); tippe("Einschränkung aufheben")
@@ -125,26 +128,59 @@ class OberflaecheTest : AppTest() {
     }
     @Test fun `ein fremder Zielordner wird nur nach Rueckfrage uebernommen`() {
         paar("A"); app.ablage.loeschePaar(1); foto("A", "a.jpg"); zu(Seite.PaarBearbeiten(null))
-        tippe("Vom Handy"); tippe("DCIM"); tippe("A"); tippe("Diesen Ordner wählen"); tippe("Auf das NAS"); tippe("A"); tippe("Diesen Ordner wählen"); tippe("Weiter zur Vorschau")
+        tippe("Ordner wählen"); tippe("DCIM"); tippe("A"); tippe("Diesen Ordner wählen"); tippe("NAS-Ordner wählen"); tippe("A"); tippe("Diesen Ordner wählen"); tippe("Vorschau ansehen")
         warte("Ordner übernehmen?"); assertEquals(emptyList(), app.ablage.paare()); tippe("Übernehmen"); warte("Abgleich starten"); assertEquals("A", app.ablage.paare().single().nasOrdner)
     }
 
+    @Test fun `die Startseite zeigt je Unterordner die Zahl der offenen Dateien`() {
+        foto("Bilder", "Wandern/a.jpg"); foto("Bilder", "Events/b.jpg"); val a = paar("Bilder"); vonHand(a); repeat(2) { foto("Bilder", "Wandern/neu$it.jpg") }
+        zu(Seite.Start); warteAufZeile("Wandern, 3 Dateien, vom Handy zum NAS, 2 zum NAS"); warteAufZeile("Events, 1 Datei, vom Handy zum NAS, aktuell"); warte("2 Dateien warten")
+    }
+    private fun warteAufZeile(text: String) { val m = androidx.compose.ui.test.hasContentDescription(text); ui.waitUntil("\"$text\" erscheint", 15_000) { runCatching { ui.onAllNodes(androidx.compose.ui.test.hasScrollToNodeAction())[0].performScrollToNode(m) }; ui.onAllNodes(m).fetchSemanticsNodes().isNotEmpty() } }
+
+    @Test fun `viele Ordner bleiben auf der Startseite zugeklappt`() {
+        repeat(14) { foto("Bilder", "Ordner%02d/a.jpg".format(it)) }; val a = paar("Bilder"); vonHand(a); foto("Bilder", "Ordner13/neu.jpg")
+        zu(Seite.Start); warteAufZeile("Ordner13, 2 Dateien, vom Handy zum NAS, 1 zum NAS"); rolle("Alle 14 Ordner")
+        ui.onAllNodes(androidx.compose.ui.test.hasContentDescription("Ordner12", true)).assertCountEquals(0)
+        tippe("Alle 14 Ordner"); warteAufZeile("Ordner12, 1 Datei, vom Handy zum NAS, aktuell")
+    }
+
+    @Test fun `der Verlauf nennt je Ordner die angekommenen Dateien`() {
+        foto("Bilder", "Wandern/a.jpg"); foto("Bilder", "Wandern/b.jpg"); foto("Bilder", "c.jpg"); val a = paar("Bilder"); vonHand(a)
+        zu(Seite.Protokoll(null)); warte("3 Dateien angekommen"); warte("Wandern"); warte("2 Dateien", false); tippe("Wandern"); warte("b.jpg")
+        jetzt += 60_000; vonHand(a); warte("nichts Neues"); warte("3 Dateien angekommen")
+    }
+
     /** Schreibt Bilder aller Ansichten, wenn BILDER_ORDNER gesetzt ist. Sie dienen nur der Durchsicht. */
-    @Test fun `Bilder aller Ansichten`() {
-        val ordner = System.getenv("BILDER_ORDNER")?.let { java.io.File(it).apply { mkdirs() } }
-        akku(false); hersteller("HONOR")
-        repeat(3) { foto("Camera", "IMG_$it.jpg", ByteArray(2_000_000)) }; repeat(2) { foto("WhatsApp", "W_$it.jpg") }
-        jetzt = System.currentTimeMillis()
+    @Test fun `Bilder aller Ansichten, hell`() = bilder("hell")
+    @Config(qualifiers = "+night") @Test fun `Bilder aller Ansichten, dunkel`() = bilder("dunkel")
+    private fun bilder(art: String) {
+        val ordner = System.getenv("BILDER_ORDNER")?.let { java.io.File(it, art).apply { mkdirs() } }
+        akku(true); hersteller("Google"); jetzt = System.currentTimeMillis() - 26 * 3_600_000L
         fun bild(name: String) { ui.waitForIdle(); Thread.sleep(300); ui.waitForIdle(); ordner?.let { o -> val b = ui.activity.window.decorView.let { v -> android.graphics.Bitmap.createBitmap(v.width, v.height, android.graphics.Bitmap.Config.ARGB_8888).also { v.draw(android.graphics.Canvas(it)) } }; java.io.File(o, "$name.png").outputStream().use { b.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) } } }
         bild("01-leer"); zu(Seite.KontoBearbeiten(null)); bild("02-konto")
-        val a = paar("Camera", Zeitplan.Taeglich(LocalTime.of(20, 0))); val b = paar("WhatsApp", bestaetigt = false); warte("Zurück"); zu(Seite.Start); warte("3 Dateien"); bild("03-start")
-        zu(Seite.Vorschau(b)); warte("Abgleich starten"); bild("04-vorschau")
-        vonHand(a); app.ablage.bestaetige(b); java.io.File(nas, "WhatsApp/W_0.jpg").writeText("fremd"); vonHand(b); java.io.File(nas, "Camera/IMG_1.jpg").delete(); jetzt += 60_000; vonHand(a)
-        beimVerbinden = { throw Fehler(Fehlerart.NICHT_ERREICHBAR) }; jetzt += 60_000; foto("Camera", "IMG_9.jpg"); vonHand(a)
-        zu(Seite.Start); warte("fehlgeschlagen"); bild("05-start-fehler"); zu(Seite.Paar(a)); warte("nicht mehr da"); bild("06-paar"); zu(Seite.PaarBearbeiten(a)); warte("Täglich"); bild("07-bearbeiten")
-        zu(Seite.LaufDetail(app.ablage.laeufe(b).first().id)); warte("Ergebnis"); bild("08-lauf"); zu(Seite.Protokoll(null)); warte("Camera"); bild("09-protokoll")
-        zu(Seite.Einstellungen); warte("Installierte Version"); bild("10-einstellungen"); zu(Seite.Hintergrund); bild("11-hintergrund"); zu(Seite.FehltAmNas(a)); warte("IMG_1"); bild("12-fehlt")
+        fun malen(ordner: String, n: Int, neu: Boolean = false) = repeat(n) { i -> foto("Bilder", "$ordner/IMG_${if (neu) 9 else 1}${"%03d".format(i)}.jpg", landschaft(ordner.hashCode() + i)) }
+        listOf("Wandern" to 12, "Events" to 6, "Familie" to 9, "Garten" to 4, "Geburtstage" to 7, "Haustiere" to 5, "Radtouren" to 3, "Kochen" to 2, "Zoo" to 4, "Winter" to 3).forEach { (o, n) -> malen(o, n) }
+        konto(); java.io.File(nas, "Fotos").mkdirs(); zu(Seite.PaarBearbeiten(null)); tippe("Ordner wählen"); tippe("DCIM"); tippe("Bilder"); tippe("Diesen Ordner wählen"); tippe("NAS-Ordner wählen"); tippe("Fotos"); tippe("Diesen Ordner wählen"); warte("10 Unterordner gefunden"); bild("04-einrichten-neu")
+        val a = paar("Bilder", Zeitplan.Taeglich(LocalTime.of(2, 0))); repeat(2) { foto("WhatsApp", "W_$it.jpg", landschaft(it)) }
+        zu(Seite.Start); warte("Noch nicht gesichert"); warteAufZeile("Wandern, 12 Dateien, vom Handy zum NAS, 12 zum NAS"); bild("03-vor-dem-ersten"); zu(Seite.PaarBearbeiten(a)); warte("10 Unterordner gefunden"); bild("04-einrichten"); tippe("täglich um 02:00 Uhr"); bild("05-zeitplan")
+        vonHand(a); jetzt += 24 * 3_600_000L; malen("Wandern", 8, true); malen("Events", 3, true); vonHand(a)
+        zu(Seite.Start); warte("nichts Neues"); warteAufZeile("Zoo, 4 Dateien, vom Handy zum NAS, aktuell".replace("Zoo, 4", "Events, 9")); bild("06-gesichert")
+        zu(Seite.Protokoll(null)); warte("11 Dateien angekommen"); Thread.sleep(1500); bild("07-verlauf"); zu(Seite.LaufDetail(app.ablage.laeufe(a).first().id)); warte("sind angekommen"); Thread.sleep(1000); bild("08-lauf")
+        malen("Familie", 5, true); foto("Bilder", "Garten/neu.jpg", landschaft(3)); beimVerbinden = { throw Fehler(Fehlerart.NICHT_ERREICHBAR) }; jetzt += 3_600_000; vonHand(a)
+        zu(Seite.Start); warte("antwortet nicht"); warteAufZeile("Familie, 14 Dateien, vom Handy zum NAS, 5 zum NAS"); ui.onNode(androidx.compose.ui.test.hasScrollToNodeAction()).performScrollToNode(hasText("antwortet nicht", true)); bild("09-fehler")
+        beimVerbinden = {}; zu(Seite.Paar(a)); warte("Zuletzt fehlgeschlagen"); bild("10-ordnerpaar")
+        val b = paar("WhatsApp", bestaetigt = false); zu(Seite.Vorschau(b)); warte("Abgleich starten"); bild("11-vorschau"); zu(Seite.Einstellungen); warte("Ordnerpaare"); bild("12-einstellungen")
+        akku(false); hersteller("HONOR"); zu(Seite.Hintergrund); bild("13-hintergrund"); akku(true); app.ablage.loeschePaar(b)
         @Suppress("UNCHECKED_CAST") val aktiv = app.laeufer.aktiv as kotlinx.coroutines.flow.MutableStateFlow<Map<Long, Fortschritt?>>
-        aktiv.value = mapOf(a to Fortschritt(Phase.UEBERTRAGEN, 37, 112, 410_000_000, 980_000_000), b to null); zu(Seite.Start); warte("37 übertragen"); bild("13-laeuft"); aktiv.value = emptyMap()
+        aktiv.value = mapOf(a to Fortschritt(Phase.UEBERTRAGEN, 152, 412, 1_900_000_000, 5_200_000_000, "Events/Video_0412.mp4", 480_000_000, 62e6, listOf(Ordnerstand("Wandern", 120, 0), Ordnerstand("Events", 210, 178), Ordnerstand("Familie", 82, 82)))); zu(Seite.Start); warte("152 von 412"); warte("7 weitere Ordner"); bild("14-laeuft"); aktiv.value = emptyMap()
+    }
+    /** Ein gezeichnetes Bild, damit die Vorschaubilder etwas zeigen. */
+    private fun landschaft(n: Int): ByteArray {
+        val w = 800; val h = 600; val b = android.graphics.Bitmap.createBitmap(w, h, android.graphics.Bitmap.Config.ARGB_8888); val c = android.graphics.Canvas(b); val z = java.util.Random(n.toLong())
+        val p = android.graphics.Paint(); val ton = Math.floorMod(n * 137, 360); var i = 0; fun farbe(hell: Float) = android.graphics.Color.HSVToColor(floatArrayOf((ton + 50f * i++) % 360, 0.45f, hell))
+        p.color = farbe(0.9f); c.drawRect(0f, 0f, w.toFloat(), h.toFloat(), p)
+        repeat(3) { i -> p.color = farbe(0.75f - i * 0.2f); val x = z.nextInt(w).toFloat(); val y = 180f + i * 110; c.drawPath(android.graphics.Path().apply { moveTo(-200f, h.toFloat()); lineTo(x, y); lineTo(w + 200f, h.toFloat()); close() }, p) }
+        return java.io.ByteArrayOutputStream().also { b.compress(android.graphics.Bitmap.CompressFormat.JPEG, 85, it) }.toByteArray()
     }
 }

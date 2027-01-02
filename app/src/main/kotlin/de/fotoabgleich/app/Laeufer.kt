@@ -8,6 +8,8 @@ import de.fotoabgleich.kern.Ergebnis
 import de.fotoabgleich.kern.Fehler
 import de.fotoabgleich.kern.Fehlerart
 import de.fotoabgleich.kern.Fortschritt
+import de.fotoabgleich.kern.Meldung
+import de.fotoabgleich.kern.Ordnerstand
 import de.fotoabgleich.kern.Phase
 import de.fotoabgleich.kern.Quelle
 import de.fotoabgleich.kern.Verbindungsart
@@ -16,7 +18,7 @@ import de.fotoabgleich.kern.Vorschau
 import de.fotoabgleich.kern.Takt
 import de.fotoabgleich.kern.Zeitplan
 import de.fotoabgleich.kern.netzErlaubt
-import de.fotoabgleich.kern.nichtUebertragen
+import de.fotoabgleich.kern.ordnerstaende
 import de.fotoabgleich.smb.SmbArt
 import de.fotoabgleich.smb.Zugang
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -81,9 +83,10 @@ class Laeufer(private val app: FotoApp) {
             val voll = anlass == Anlass.HAND || Vollpruefung.jetztVoll(beginn, paar.zuletztGeprueft, laedt)
             val lauf = app.ablage.beginneLauf(paar, anlass, voll, beginn)
             _aktiv.update { it + (id to Fortschritt(Phase.VERBINDEN)) }
+            val mitschrift = Mitschrift(lauf)
             val b = try {
                 val art = artFuer(paar.kontoId, paar.nasOrdner, n)
-                Abgleich(paar.fuerKern(), quelleFuer(File(paar.handyOrdner)), art, app.ablage.gedaechtnis(id), takt, uhr, stopp) { f -> _aktiv.update { it + (id to f) } }.laufe(voll)
+                Abgleich(paar.fuerKern(), quelleFuer(File(paar.handyOrdner)), art, app.ablage.gedaechtnis(id), takt, uhr, stopp, { f -> _aktiv.update { it + (id to f) }; mitschrift.schreibe() }, mitschrift::merke).laufe(voll)
             } catch (x: Fehler) { Bericht(beginn, false, Ergebnis.FEHLGESCHLAGEN, fehlerart = x.art, text = x.message!!) }
             val unterbrochen = b.ergebnis == Ergebnis.ABGEBROCHEN && !vomNutzer()
             val bericht = if (b.ergebnis != Ergebnis.ABGEBROCHEN) b else b.copy(text = if (unterbrochen) Ablage.TEXT_UNTERBROCHEN else "Vom Nutzer abgebrochen")
@@ -152,11 +155,28 @@ class Laeufer(private val app: FotoApp) {
         Abgleich(p.fuerKern(), quelleFuer(File(p.handyOrdner)), artFuer(p.kontoId, p.nasOrdner, netz.wlan()), app.ablage.gedaechtnis(p.id), takt, uhr, stopp).vorschau()
     } catch (_: Abgebrochen) { Vorschau(emptyList(), emptyList(), emptyList(), 0) }
 
+    /**
+     * Hält jede Sekunde fest, was angekommen ist. Beendet Android die App mitten im Lauf, nennt das Protokoll so trotzdem die Dateien.
+     */
+    private inner class Mitschrift(private val lauf: Long) {
+        private val neu = ArrayList<Meldung>()
+        private var bytes = 0L
+        private var zuletzt = System.nanoTime()
+        @Synchronized fun merke(m: Meldung, groesse: Long) { neu += m; bytes += groesse }
+        @Synchronized fun schreibe() {
+            if (neu.isEmpty() || System.nanoTime() - zuletzt < 1_000_000_000) return
+            app.ablage.merkeAngekommen(lauf, neu, bytes)
+            neu.clear(); bytes = 0; zuletzt = System.nanoTime()
+        }
+    }
+
     /** Wie viele Dateien auf dem Handy noch nicht abgeglichen sind. null, wenn das Handy den Ordner nicht hergibt. */
-    fun offen(p: Ordnerpaar): Int? {
+    fun offen(p: Ordnerpaar): Int? = ordner(p)?.sumOf { it.offen }
+    /** Der Stand je Ordner der obersten Ebene, nur aus dem, was das Handy weiß. null, wenn das Handy den Ordner nicht hergibt. */
+    fun ordner(p: Ordnerpaar): List<Ordnerstand>? {
         val q = quelleFuer(File(p.handyOrdner))
         if (q.hindernis() != null) return null
-        return nichtUebertragen(q.liste { false }, p.filter, app.ablage.gedaechtnis(p.id).staende())
+        return ordnerstaende(q.liste { false }, p.filter, app.ablage.gedaechtnis(p.id).staende())
     }
 
     companion object {

@@ -39,4 +39,7 @@ Das Tempo in einem nachgeahmten WLAN zeigt `TempoTest`: `python3 testserver/wlan
 | `BILDER_ORDNER` | Dorthin schreibt `OberflaecheTest` Bilder aller Ansichten |
 | `APP_KEYSTORE`, `APP_KEYSTORE_PASSWORT` | Signaturschlüssel der App, Alias `fotoabgleich`. Er liegt außerhalb des Repositorys |
 
+## Oberfläche
+Farben, Schrift, Symbole und die Strecke vom Handy zum NAS stehen in `app/src/main/kotlin/de/fotoabgleich/app/ui/Aussehen.kt`. Die Schrift Schibsted Grotesk liegt samt ihrer Lizenz (SIL Open Font License 1.1) in `app/src/main/res`.
+
 Jede ausgelieferte Version braucht einen höheren `versionCode` in `app/build.gradle.kts` und denselben Schlüssel, sonst lehnt Android das Update ab.

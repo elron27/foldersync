@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -21,54 +22,13 @@ import androidx.compose.ui.unit.dp
 import de.fotoabgleich.app.Angebot
 import de.fotoabgleich.app.AppUpdate
 import de.fotoabgleich.app.FotoApp
+import de.fotoabgleich.app.R
 import de.fotoabgleich.app.SafOrdner
-import de.fotoabgleich.app.datum
-import de.fotoabgleich.app.dauer
-import de.fotoabgleich.app.menge
-import de.fotoabgleich.app.tempo
-import de.fotoabgleich.kern.Ergebnis
-import de.fotoabgleich.kern.Meldungsart
-
-@Composable fun ProtokollSeite(app: FotoApp, weg: Weg, paarId: Long?) {
-    val laeufe by app.lade(paarId) { it.ablage.laeufe(paarId) }
-    Rahmen("Protokoll", weg) {
-        if (laeufe?.isEmpty() == true) item { Absatz("Hier steht nach dem ersten Abgleich, was übertragen wurde.") }
-        items(laeufe.orEmpty(), { it.id }) { LaufZeile(it, paarId == null) { weg.zu(Seite.LaufDetail(it.id)) } }
-        item { Absatz("Einträge bleiben 90 Tage.") }
-    }
-}
-
-@Composable fun LaufSeite(app: FotoApp, weg: Weg, id: Long) {
-    val geladen by app.lade(id) { listOf(it.ablage.lauf(id)) }
-    val l = geladen?.firstOrNull()
-    Rahmen(l?.name ?: "Abgleich", weg) {
-        if (geladen != null && l == null) item { Absatz("Diesen Eintrag gibt es nicht mehr.") }
-        val b = l?.bericht ?: return@Rahmen
-        item { Zeile("Ergebnis", if (b.text != b.ergebnis.text) b.text else null, b.ergebnis.text, farbe = if (b.ergebnis == Ergebnis.FEHLGESCHLAGEN) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant) }
-        item { Zeile("Beginn", l.anlass.text, datum(b.beginn)) }
-        if (b.ergebnis != Ergebnis.LAEUFT) {
-            item { Zeile("Dauer", null, dauer(b.dauerMs)) }
-            item { Zeile("Davon Prüfen", if (b.vollstaendigGeprueft) "alle Dateien auf Handy und NAS" else "nur Änderungen", dauer(b.pruefenMs)) }
-            if (b.dateien > 0) item { Zeile("Davon Übertragen", "samt Kontrolle der Kopien", dauer(b.uebertragenMs)) }
-            b.mbProSekunde?.let { t -> item { Zeile("Geschwindigkeit", null, tempo(t)) } }
-            item { Zeile("Übertragen", null, if (b.dateien == 0) "0 Dateien" else "${b.dateien} ${if (b.dateien == 1) "Datei" else "Dateien"}, ${menge(b.bytes)}") }
-            if (b.uebernommen > 0) item { Zeile("Übernommen", "lagen schon gleich auf dem NAS", "${b.uebernommen}") }
-        }
-        for ((art, titel) in listOf(
-            Meldungsart.FEHLER to "Fehler", Meldungsart.UEBERSPRUNGEN to "Übersprungen", Meldungsart.BELEGT to "Name auf dem NAS schon vergeben",
-            Meldungsart.ERSETZT to "Ersetzt, bisherige Fassung aufbewahrt", Meldungsart.AM_NAS_GEAENDERT to "Auf dem NAS verändert",
-        )) {
-            val m = b.meldungen.filter { it.art == art }
-            if (m.isEmpty()) continue
-            abschnitt("$titel (${m.size})")
-            items(m.take(1000)) { Zeile(it.pfad, it.grund) }
-        }
-    }
-}
 
 @Composable fun EinstellungenSeite(app: FotoApp, weg: Weg) {
     val c = LocalContext.current
     val konten by app.lade { it.ablage.konten() }
+    val paare by app.lade { it.ablage.paare() }
     val ordner by app.lade { listOf(it.ablage.einstellung(UPDATE_ORDNER)) }
     val aktion = rememberAktion()
     var angebot by remember { mutableStateOf<Angebot?>(null) }
@@ -82,6 +42,11 @@ import de.fotoabgleich.kern.Meldungsart
     }
     val version = remember { c.packageManager.getPackageInfo(c.packageName, 0).versionName }
     Rahmen("Einstellungen", weg) {
+        if (konten?.isNotEmpty() == true) {
+            abschnitt("Ordnerpaare")
+            items(paare.orEmpty(), { "paar${it.id}" }) { p -> Zeile(p.titel, "${handyText(p.handyOrdner)} nach ${nasText(konten?.firstOrNull { it.id == p.kontoId }, p.nasOrdner)}, ${p.zeitplan.text()}", tippen = { weg.zu(Seite.Paar(p.id)) }) }
+            item { Knoepfe { Nebenknopf("Ordnerpaar hinzufügen") { weg.zu(Seite.PaarBearbeiten(null)) } } }
+        }
         abschnitt("NAS-Konten")
         items(konten.orEmpty(), { it.id }) { k -> Zeile(k.freigabe, "${k.benutzer} auf ${k.adresse}", tippen = { weg.zu(Seite.KontoBearbeiten(k.id)) }) }
         item { Knoepfe { Nebenknopf("Konto hinzufügen") { weg.zu(Seite.KontoBearbeiten(null)) } } }
@@ -105,7 +70,7 @@ private const val UPDATE_ORDNER = "update_ordner"
     val c = LocalContext.current
     hinweis?.let { Absatz(it) }
     aktion.fehler?.let { Fehlertext(it) }
-    if (aktion.laeuft) LinearProgressIndicator(Modifier.fillMaxWidth().padding(16.dp))
+    if (aktion.laeuft) LinearProgressIndicator(Modifier.fillMaxWidth().padding(RAND, 16.dp))
     if (angebot != null) Absatz("Version ${angebot.versionName} ist da.", MaterialTheme.colorScheme.onSurface)
     Knoepfe {
         if (angebot != null) Hauptknopf("Installieren", !aktion.laeuft) {
@@ -118,12 +83,17 @@ private const val UPDATE_ORDNER = "update_ordner"
     }
 }
 
-@Composable fun LizenzenSeite(weg: Weg) = Rahmen("Verwendete Bausteine", weg) {
-    item { Absatz("Diese App enthält freie Software:") }
-    item { Zeile("smbj, mbassador, asn-one", "Zugriff auf das NAS. Apache-Lizenz 2.0 (smbj, asn-one), MIT-Lizenz (mbassador)") }
-    item { Zeile("Bouncy Castle", "Verschlüsselung. MIT-artige Bouncy-Castle-Lizenz, Copyright The Legion of the Bouncy Castle Inc.") }
-    item { Zeile("SLF4J", "Protokollschnittstelle. MIT-Lizenz, Copyright QOS.ch") }
-    item { Zeile("Kotlin, Kotlin Coroutines", "Apache-Lizenz 2.0, Copyright JetBrains s.r.o.") }
-    item { Zeile("AndroidX und Jetpack Compose", "Apache-Lizenz 2.0, Copyright The Android Open Source Project") }
-    item { Absatz("Die Lizenztexte stehen unter apache.org/licenses/LICENSE-2.0 und opensource.org/license/mit.") }
+@Composable fun LizenzenSeite(app: FotoApp, weg: Weg) {
+    val schrift by app.lade { a -> a.resources.openRawResource(R.raw.schibsted_grotesk_ofl).bufferedReader().use { it.readText() } }
+    Rahmen("Verwendete Bausteine", weg) {
+        item { Absatz("Diese App enthält freie Software und eine freie Schrift:") }
+        item { Zeile("smbj, mbassador, asn-one", "Zugriff auf das NAS. Apache-Lizenz 2.0 (smbj, asn-one), MIT-Lizenz (mbassador)") }
+        item { Zeile("Bouncy Castle", "Verschlüsselung. MIT-artige Bouncy-Castle-Lizenz, Copyright The Legion of the Bouncy Castle Inc.") }
+        item { Zeile("SLF4J", "Protokollschnittstelle. MIT-Lizenz, Copyright QOS.ch") }
+        item { Zeile("Kotlin, Kotlin Coroutines", "Apache-Lizenz 2.0, Copyright JetBrains s.r.o.") }
+        item { Zeile("AndroidX und Jetpack Compose", "Apache-Lizenz 2.0, Copyright The Android Open Source Project") }
+        item { Zeile("Schibsted Grotesk", "Schrift. SIL Open Font License 1.1, Copyright The Schibsted-Grotesk Project Authors") }
+        item { Trenner(); Absatz("Die Lizenztexte stehen unter apache.org/licenses/LICENSE-2.0 und opensource.org/license/mit. Die Lizenz der Schrift im Wortlaut:") }
+        schrift?.let { item { Text(it, Modifier.padding(RAND, 8.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) } }
+    }
 }

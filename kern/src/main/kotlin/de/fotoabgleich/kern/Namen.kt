@@ -49,3 +49,5 @@ object Namen {
 
 fun ByteArray.hex(): String = joinToString("") { "%02x".format(it) }
 fun ordnerVon(pfad: String): String = pfad.substringBeforeLast('/', "")
+/** Der Ordner der obersten Ebene, leer für eine Datei ohne Unterordner. */
+fun obersterOrdner(pfad: String): String = pfad.substringBefore('/', "")

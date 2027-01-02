@@ -32,6 +32,8 @@ class Abgleich(
     private val uhr: () -> Long = System::currentTimeMillis,
     private val stopp: () -> Boolean = { false },
     private val melde: (Fortschritt) -> Unit = {},
+    /** Wird für jede angekommene Datei sofort gerufen, auch aus mehreren Threads. */
+    private val angekommen: (Meldung, Long) -> Unit = { _, _ -> },
 ) {
     private val meldungen = ConcurrentLinkedQueue<Meldung>()
     private val frei = ConcurrentLinkedQueue<Ziel>()
@@ -39,6 +41,8 @@ class Abgleich(
     private val dateien = AtomicInteger()
     private val bytes = AtomicLong()
     private val uebernommen = AtomicInteger()
+    /** Lag schon von einem früheren Lauf am Ziel und zählt deshalb nicht zur Geschwindigkeit. */
+    private val fortgesetzt = AtomicLong()
 
     /** Was der erste Abgleich tun würde. Verändert nichts. */
     fun vorschau(): Vorschau = mitVerbindungen {
@@ -290,19 +294,28 @@ class Abgleich(
         val gesamtBytes = schritte.sumOf { it.handy.groesse }
         val fertig = AtomicInteger()
         val unterwegs = AtomicLong()
-        fun stand(datei: String) = melde(Fortschritt(Phase.UEBERTRAGEN, fertig.get(), schritte.size, unterwegs.get(), gesamtBytes, datei))
-        if (schritte.isNotEmpty()) stand("")
+        val jeOrdner = schritte.groupingBy { obersterOrdner(it.handy.pfad) }.eachCount()
+        val fertigJe = jeOrdner.mapValues { AtomicInteger() }
+        fun ordner() = jeOrdner.map { (name, n) -> Ordnerstand(name, n, n - fertigJe.getValue(name).get()) }
+        val ordner = AtomicReference(ordner())
+        val tempo = Tempomesser()
+        fun stand(h: Eintrag?) {
+            val b = unterwegs.get()
+            melde(Fortschritt(Phase.UEBERTRAGEN, fertig.get(), schritte.size, b, gesamtBytes, h?.pfad ?: "", h?.groesse ?: 0, tempo.melde(b - fortgesetzt.get()), ordner.get()))
+        }
+        if (schritte.isNotEmpty()) stand(null)
         if (schritte.isNotEmpty()) mitZiel { it.ordnerAnlegen(Namen.TEILE) }
         fun tu(z: Ziel, s: Schritt) {
             var davon = 0L
             var ok = false
             try {
-                uebertrage(z, s) { davon += it; unterwegs.addAndGet(it); stand(s.handy.pfad) }
+                uebertrage(z, s) { davon += it; unterwegs.addAndGet(it); stand(s.handy) }
                 ok = true
             } finally {
                 if (!ok) unterwegs.addAndGet(-davon)
             }
-            fertig.incrementAndGet(); stand(s.handy.pfad)
+            fertig.incrementAndGet(); fertigJe.getValue(obersterOrdner(s.handy.pfad)).incrementAndGet(); ordner.set(ordner())
+            stand(s.handy)
         }
         val (gross, klein) = schritte.partition { it.handy.groesse >= takt.grossAb }
         // Fotos zuerst, Neuestes zuletzt: Eine gerade erst geschriebene Datei hat so Zeit, fertig zu werden.
@@ -361,8 +374,10 @@ class Abgleich(
             gedaechtnis.merke(listOf(Stand(h.pfad, h.groesse, h.zeit, ziel, groesse, zeit, sha)))
             if (gross) gedaechtnis.vergissTeil(h.pfad)
             if (s is Schritt.Ersetzen && ersetzenFreigegeben) synchronized(this) { gedaechtnis.freigegebeneErsetzungen-- }
-            meldungen += Meldung(h.pfad, if (s is Schritt.Ersetzen) Meldungsart.ERSETZT else Meldungsart.UEBERTRAGEN)
+            val m = Meldung(h.pfad, if (s is Schritt.Ersetzen) Meldungsart.ERSETZT else Meldungsart.UEBERTRAGEN)
+            meldungen += m
             dateien.incrementAndGet(); bytes.addAndGet(h.groesse)
+            angekommen(m, h.groesse)
         } catch (x: Throwable) {
             // Nur ein Abriss oder Abbruch lässt eine große Teildatei liegen, damit es dort weitergeht.
             val fortsetzbar = gross && (x is Abgebrochen || x is Fehler && x.art in NEU_VERBINDEN)
@@ -387,7 +402,7 @@ class Abgleich(
                 if (n == 0) return null
                 md.update(puffer, 0, n); position += n
             }
-            if (ab > 0) fortschritt(ab)
+            if (ab > 0) { fortgesetzt.addAndGet(ab); fortschritt(ab) }
             var gemerkt = ab
             var gemeldet = ab
             while (true) {
@@ -575,10 +590,12 @@ class Abgleich(
 private inline fun leise(tu: () -> Unit) { try { tu() } catch (_: Exception) { } }
 
 /** Dateien auf dem Handy, die noch nicht abgeglichen sind. Fragt das NAS nicht. */
-fun nichtUebertragen(liste: Auflistung, filter: List<Filter>, staende: List<Stand>): Int {
+fun nichtUebertragen(liste: Auflistung, filter: List<Filter>, staende: List<Stand>): Int = ordnerstaende(liste, filter, staende).sumOf { it.offen }
+
+/** Je Ordner der obersten Ebene: wie viele Dateien dazugehören und wie viele davon noch nicht abgeglichen sind. */
+fun ordnerstaende(liste: Auflistung, filter: List<Filter>, staende: List<Stand>): List<Ordnerstand> {
     val s = staende.associateBy { it.pfad }
-    return liste.dateien.count { h ->
-        h.pfad !in liste.unfertig && !Namen.handyPfadAuslassen(h.pfad) && filter.erlaubt(h.pfad) &&
-            s[h.pfad].let { it == null || it.erneut || it.handyGroesse != h.groesse || !zeitGleich(it.handyZeit, h.zeit) }
+    return liste.dateien.filter { it.pfad !in liste.unfertig && !Namen.handyPfadAuslassen(it.pfad) && filter.erlaubt(it.pfad) }.groupBy { obersterOrdner(it.pfad) }.map { (name, d) ->
+        Ordnerstand(name, d.size, d.count { h -> s[h.pfad].let { it == null || it.erneut || it.handyGroesse != h.groesse || !zeitGleich(it.handyZeit, h.zeit) } })
     }
 }

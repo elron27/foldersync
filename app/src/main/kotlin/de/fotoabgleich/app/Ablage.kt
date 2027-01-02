@@ -61,6 +61,9 @@ enum class Anlass(val text: String) { HAND("von Hand"), ZEITPLAN("nach Zeitplan"
 /** Ein Eintrag im Sync-Protokoll. [name] bleibt lesbar, auch wenn es das Ordnerpaar nicht mehr gibt. */
 data class Lauf(val id: Long, val paarId: Long, val name: String, val anlass: Anlass, val bericht: Bericht, /** Android hat den Lauf beendet, nicht der Nutzer. */ val unterbrochen: Boolean)
 
+/** Eine Datei, die auf dem NAS angekommen ist. [pfad] gilt innerhalb des Ordnerpaars. */
+data class Ankunft(val paarId: Long, val paarName: String, val pfad: String)
+
 /** Die Datenbank der App. Tabellen mit paar_id verschwinden mit ihrem Ordnerpaar, Dateien bleiben davon unberührt. */
 class Ablage(context: Context, name: String? = "fotoabgleich.db") : SQLiteOpenHelper(context, name, null, 1) {
     /** Zählt bei jeder Änderung hoch, die in der Oberfläche zu sehen ist. */
@@ -171,14 +174,26 @@ class Ablage(context: Context, name: String? = "fotoabgleich.db") : SQLiteOpenHe
     fun beendeLauf(id: Long, paarId: Long, b: Bericht, unterbrochen: Boolean) {
         writableDatabase.transaction {
             update("lauf", laufWerte(b, unterbrochen), "id=?", arrayOf("$id"))
-            // Übertragene Dateien stehen als Zahl im Protokoll, Fehlendes in einer eigenen Liste am Ordnerpaar.
-            for (m in b.meldungen) if (m.art != Meldungsart.UEBERTRAGEN && m.art != Meldungsart.FEHLT_AM_NAS)
-                insertOrThrow("meldung", null, werte("lauf_id" to id, "pfad" to m.pfad, "art" to m.art.name, "grund" to m.grund))
+            // Der Bericht ist vollständig und ersetzt, was während des Laufs schon notiert wurde. Fehlendes steht in einer eigenen Liste am Ordnerpaar.
+            delete("meldung", "lauf_id=?", arrayOf("$id"))
+            schreibe(id, b.meldungen.filter { it.art != Meldungsart.FEHLT_AM_NAS })
             if (b.ergebnis == Ergebnis.ERFOLGREICH) update("paar", werte("vollstaendig" to b.beginn + b.dauerMs, "gewarnt" to 0), "id=?", arrayOf("$paarId"))
             if (b.vollstaendigGeprueft && b.ergebnis != Ergebnis.FEHLGESCHLAGEN && b.ergebnis != Ergebnis.ABGEBROCHEN) update("paar", werte("geprueft" to b.beginn), "id=?", arrayOf("$paarId"))
             delete("lauf", "beginn<? AND id<>?", arrayOf("${b.beginn - PROTOKOLL_MS}", "$id"))
         }
         geaendert()
+    }
+    private fun SQLiteDatabase.schreibe(laufId: Long, meldungen: List<Meldung>) = compileStatement("INSERT INTO meldung VALUES(?,?,?,?)").use { s ->
+        for (m in meldungen) { s.bindLong(1, laufId); s.bindString(2, m.pfad); s.bindString(3, m.art.name); s.bindString(4, m.grund); s.executeInsert() }
+    }
+    /** Notiert während des Laufs, was schon auf dem NAS liegt. */
+    fun merkeAngekommen(laufId: Long, neu: List<Meldung>, bytes: Long) = writableDatabase.transaction {
+        schreibe(laufId, neu)
+        execSQL("UPDATE lauf SET dateien=dateien+?, bytes=bytes+? WHERE id=?", arrayOf<Any>(neu.size, bytes, laufId))
+    }
+    /** Die Dateien, die in diesen Läufen auf dem NAS angekommen sind. */
+    fun angekommen(laeufe: Collection<Lauf>): List<Ankunft> = laeufe.flatMap { l ->
+        frage("SELECT pfad FROM meldung WHERE lauf_id=? AND art IN ('UEBERTRAGEN','ERSETZT') ORDER BY rowid DESC", l.id) { Ankunft(l.paarId, l.name, it.getString(0)) }
     }
     private fun laufWerte(b: Bericht, unterbrochen: Boolean) = werte(
         "beginn" to b.beginn, "voll" to b.vollstaendigGeprueft, "ergebnis" to b.ergebnis.name, "dauer" to b.dauerMs, "pruefen" to b.pruefenMs, "uebertragen" to b.uebertragenMs, "dateien" to b.dateien,

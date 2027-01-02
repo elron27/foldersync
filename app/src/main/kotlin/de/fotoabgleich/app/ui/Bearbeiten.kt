@@ -2,28 +2,36 @@ package de.fotoabgleich.app.ui
 
 import android.os.Environment
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import de.fotoabgleich.app.FotoApp
@@ -41,15 +49,6 @@ import java.io.File
 import java.time.LocalTime
 import java.time.format.DateTimeFormatter
 import java.time.format.DateTimeParseException
-
-@Composable private fun Wahl(titel: String, text: String?, an: Boolean, waehle: () -> Unit) =
-    Row(Modifier.selectable(an, role = Role.RadioButton, onClick = waehle).fillMaxWidth().heightIn(min = 48.dp).padding(16.dp, 4.dp), verticalAlignment = Alignment.CenterVertically) {
-        RadioButton(an, null)
-        androidx.compose.foundation.layout.Column(Modifier.padding(start = 12.dp)) {
-            Text(titel, style = MaterialTheme.typography.bodyLarge)
-            if (text != null) Text(text, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-    }
 
 @Composable fun KontoSeite(app: FotoApp, weg: Weg, id: Long?) {
     val alt by app.lade(id) { listOf(id?.let(it.ablage::konto)) }
@@ -81,14 +80,15 @@ import java.time.format.DateTimeParseException
     fun speichere() = aktion.starte({ app.ablage.speichere(konto, passwort.ifEmpty { null }?.let(app.tresor::verschluessele)) }) { weg.zurueck() }
 
     Rahmen(if (alt.id == 0L) "NAS verbinden" else "NAS-Konto", weg, unten = {
-        Row { Nebenknopf("Verbindung testen", vollstaendig && !neuesZiel && !aktion.laeuft) { mitRecht(null) }; Text("  "); Hauptknopf("Speichern", vollstaendig && !neuesZiel && !aktion.laeuft) { mitRecht { speichere() } } }
+        Nebenknopf("Verbindung testen", vollstaendig && !neuesZiel && !aktion.laeuft) { mitRecht(null) }
+        Hauptknopf("Speichern", vollstaendig && !neuesZiel && !aktion.laeuft) { mitRecht { speichere() } }
     }) {
         item { Feld("Adresse des NAS", adresse, "Zum Beispiel 192.168.1.10 oder der Name im Heimnetz", KeyboardType.Uri) { adresse = it } }
         item { Feld("Freigegebener Ordner", freigabe, "Der oberste Ordner, wie er im Dateimanager des NAS heißt") { freigabe = it } }
         item { Feld("Benutzer", benutzer) { benutzer = it } }
         item { Feld("Passwort", passwort, if (neuesZiel) "Für eine andere Adresse bitte das Passwort neu eingeben" else if (alt.id != 0L) "Leer lassen, um das gespeicherte zu behalten" else "Wird verschlüsselt auf dem Handy gespeichert", geheim = true, fehler = neuesZiel) { passwort = it } }
         item { Feld("Port", port, "445, wenn am NAS nichts geändert wurde", KeyboardType.Number, fehler = konto.port !in 1..65535) { port = it } }
-        if (aktion.laeuft) item { LinearProgressIndicator(Modifier.fillMaxWidth().padding(16.dp)) }
+        if (aktion.laeuft) item { LinearProgressIndicator(Modifier.fillMaxWidth().padding(RAND, 16.dp)) }
         ergebnis?.let { item { Absatz(it, MaterialTheme.colorScheme.primary) } }
         aktion.fehler?.let { item { Fehlertext(it) } }
         if (aktion.fehler != null && vollstaendig && !neuesZiel) item { Knoepfe { Nebenknopf("Trotzdem speichern") { speichere() } } }
@@ -108,7 +108,31 @@ private fun uhrzeit(s: String): LocalTime? = try { LocalTime.parse(s.trim(), UHR
     PaarFormular(app, weg, g.first ?: Ordnerpaar(kontoId = g.second.firstOrNull()?.id ?: 0), g.second)
 }
 
-private enum class Waehlen { HANDY, NAS }
+/** Die Unterseiten, zu denen die Wörter im Satz führen. */
+private enum class Teil { HANDY, NAS, AUSWAHL, ZEITPLAN, WLAN }
+
+/** Ein Satz, der beim Umbrechen Wort für Wort läuft. Wörter mit Aktion sind Felder zum Antippen. */
+@Composable private fun Satz(teile: List<Pair<String, (() -> Unit)?>>) {
+    val stil = MaterialTheme.typography.headlineMedium
+    FlowRow(Modifier.fillMaxWidth().padding(RAND, 8.dp), Arrangement.spacedBy(8.dp), Arrangement.spacedBy(6.dp)) {
+        teile.forEachIndexed { i, (text, tippen) ->
+            // Ein Satzzeichen nach einem Feld gehört direkt daneben, sonst rutscht es allein in die nächste Zeile.
+            val zeichen = teile.getOrNull(i + 1)?.takeIf { it.second == null }?.first?.takeWhile { it in ",." }.orEmpty()
+            if (tippen == null) (text.trimStart(',', '.').ifEmpty { return@forEachIndexed } + zeichen).split(' ').filter { it.isNotEmpty() }.forEach { Text(it, Modifier.padding(vertical = 5.dp), style = stil) }
+            else {
+                val akzent = farben.akzent
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        text, Modifier.weight(1f, false).clip(RoundedCornerShape(topStart = 4.dp, topEnd = 4.dp)).background(farben.akzentFeld).drawBehind { drawRect(akzent, Offset(0f, size.height - 3.dp.toPx())) }
+                            .clickable(role = Role.Button, onClick = tippen).padding(8.dp, 5.dp, 8.dp, 8.dp),
+                        style = stil.copy(fontWeight = FontWeight.ExtraBold),
+                    )
+                    if (zeichen.isNotEmpty()) Text(zeichen, style = stil)
+                }
+            }
+        }
+    }
+}
 
 @Composable private fun PaarFormular(app: FotoApp, weg: Weg, geladen: Ordnerpaar, konten: List<Konto>) {
     val alt = remember { geladen }
@@ -118,17 +142,11 @@ private enum class Waehlen { HANDY, NAS }
     var zeit by remember { mutableStateOf((alt.zeitplan as? Zeitplan.Taeglich)?.uhrzeit?.toString() ?: "20:00") }
     var wlans by remember { mutableStateOf(alt.wlans.joinToString(", ")) }
     var nurWlans by remember { mutableStateOf(alt.wlans.isNotEmpty()) }
-    var waehlen by remember { mutableStateOf<Waehlen?>(null) }
+    var teil by remember { mutableStateOf<Teil?>(null) }
     var uebernehmen by remember { mutableStateOf(false) }
     var filterNeu by remember { mutableStateOf(false) }
     val aktion = rememberAktion()
     val neu = alt.id == 0L
-
-    when (waehlen) {
-        Waehlen.HANDY -> return HandyOrdnerwahl(app, weg, p.handyOrdner, { waehlen = null }) { p = p.copy(handyOrdner = it); waehlen = null }
-        Waehlen.NAS -> return NasOrdnerwahl(app, p.kontoId, p.nasOrdner, { waehlen = null }) { p = p.copy(nasOrdner = it); nasGewaehlt = true; waehlen = null }
-        null -> Unit
-    }
 
     val taeglich = p.zeitplan is Zeitplan.Taeglich
     val namen = if (nurWlans) wlans.split(',').map { it.trim() }.filter { it.isNotEmpty() }.toSet() else emptySet()
@@ -149,28 +167,22 @@ private enum class Waehlen { HANDY, NAS }
         }
     }
 
-    Rahmen(if (neu) "Ordnerpaar anlegen" else "Ordnerpaar bearbeiten", weg, unten = { Hauptknopf(if (neu) "Weiter zur Vorschau" else "Speichern", gut && !aktion.laeuft) { sichere(false) } }) {
-        aktion.fehler?.let { item { Fehlertext(it) } }
-        if (aktion.laeuft) item { LinearProgressIndicator(Modifier.fillMaxWidth().padding(16.dp)) }
-        abschnitt("Ordner samt Unterordnern")
-        if (neu) {
-            item { Rechtehinweis(app, weg, netz = true, dateien = true) }
-            if (konten.size > 1) items(konten, { "konto${it.id}" }) { k -> Wahl(k.freigabe, "auf ${k.adresse}", p.kontoId == k.id) { if (p.kontoId != k.id) { p = p.copy(kontoId = k.id, nasOrdner = ""); nasGewaehlt = false } } }
-            item { Zeile("Vom Handy", p.handyOrdner.ifEmpty { null }?.let(::handyText) ?: "Ordner wählen", tippen = { waehlen = Waehlen.HANDY }) }
-            item { Zeile("Auf das NAS", if (nasGewaehlt) nasText(konten.firstOrNull { it.id == p.kontoId }, p.nasOrdner) else "Ordner wählen", tippen = { waehlen = Waehlen.NAS }) }
-        } else {
-            item { Zeile("Vom Handy", handyText(p.handyOrdner)) }
-            item { Zeile("Auf das NAS", nasText(konten.firstOrNull { it.id == p.kontoId }, p.nasOrdner)) }
-            item { Absatz("Für andere Ordner bitte ein neues Ordnerpaar anlegen.") }
+    val zumSatz = { teil = null }
+    if (teil != null) BackHandler { teil = null }
+    when (teil) {
+        Teil.HANDY -> return HandyOrdnerwahl(app, weg, p.handyOrdner, zumSatz) { p = p.copy(handyOrdner = it); teil = null }
+        Teil.NAS -> return NasOrdnerwahl(app, p.kontoId, p.nasOrdner, zumSatz) { p = p.copy(nasOrdner = it); nasGewaehlt = true; teil = null }
+        Teil.ZEITPLAN -> return Rahmen("Wann abgleichen?", null, unten = { Hauptknopf("Übernehmen", !taeglich || uhrzeit(zeit) != null, tippen = zumSatz) }, zurueck = zumSatz) {
+            item { Wahl("Nur von Hand", "Du startest jeden Abgleich selbst", p.zeitplan == null) { p = p.copy(zeitplan = null) } }
+            item { Wahl("Stündlich", null, p.zeitplan == Zeitplan.Stuendlich) { p = p.copy(zeitplan = Zeitplan.Stuendlich) } }
+            item { Wahl("Täglich", "Die Uhrzeit ist ungefähr, denn Android verschiebt Arbeit im Hintergrund", taeglich) { p = p.copy(zeitplan = Zeitplan.Taeglich(uhrzeit(zeit) ?: LocalTime.of(20, 0))) } }
+            if (taeglich) item { Feld("Uhrzeit", zeit, "Zum Beispiel 20:00", fehler = uhrzeit(zeit) == null) { zeit = it } }
+            if (p.zeitplan != null) item { Schalter("Nur beim Laden", "Sonst läuft der Zeitplan auch im Akkubetrieb", p.nurBeimLaden) { p = p.copy(nurBeimLaden = it) } }
         }
-        abschnitt("Zeitplan")
-        item { Wahl("Nur von Hand", null, p.zeitplan == null) { p = p.copy(zeitplan = null) } }
-        item { Wahl("Stündlich", null, p.zeitplan == Zeitplan.Stuendlich) { p = p.copy(zeitplan = Zeitplan.Stuendlich) } }
-        item { Wahl("Täglich", "Die Uhrzeit ist ungefähr, denn Android verschiebt Arbeit im Hintergrund.", taeglich) { p = p.copy(zeitplan = Zeitplan.Taeglich(uhrzeit(zeit) ?: LocalTime.of(20, 0))) } }
-        if (taeglich) item { Feld("Uhrzeit", zeit, "Zum Beispiel 20:00", fehler = uhrzeit(zeit) == null) { zeit = it } }
-        if (p.zeitplan != null) {
-            item { Schalter("Nur beim Laden", "Gilt nur für den Zeitplan", p.nurBeimLaden) { p = p.copy(nurBeimLaden = it) } }
-            item { Schalter("Nur in bestimmten WLANs", "Sonst in jedem WLAN ohne Volumenbegrenzung", nurWlans) { nurWlans = it } }
+        Teil.WLAN -> return Rahmen("In welchem WLAN?", null, unten = { Hauptknopf("Übernehmen", !nurWlans || namen.isNotEmpty(), tippen = zumSatz) }, zurueck = zumSatz) {
+            item { Absatz("Die App überträgt nie über das Mobilfunknetz. Diese Auswahl gilt für den Zeitplan."); Spacer(Modifier.padding(4.dp)) }
+            item { Wahl("In jedem WLAN", "Ausgenommen sind WLANs mit Volumenbegrenzung", !nurWlans) { nurWlans = false } }
+            item { Wahl("Nur in bestimmten WLANs", "Zum Beispiel nur zu Hause", nurWlans) { nurWlans = true } }
             if (nurWlans) item {
                 Wlanrecht(weg)
                 Feld("Namen der WLANs", wlans, "Mehrere mit Komma trennen", fehler = namen.isEmpty()) { wlans = it }
@@ -178,16 +190,64 @@ private enum class Waehlen { HANDY, NAS }
                 app.laeufer.netz.wlanName()?.takeIf { it !in namen }?.let { n -> Knoepfe { Nebenknopf("Aktuelles WLAN übernehmen: $n") { wlans = (namen + n).joinToString(", ") } } }
             }
         }
-        abschnitt("Was übertragen wird")
-        item { Schalter("Große Videos nach dem Übertragen prüfen", "Liest jedes Video ab 64 MB zur Kontrolle zurück. Ausgeschaltet geht es etwa doppelt so schnell. Fotos werden immer geprüft.", p.grosseVideosPruefen) { p = p.copy(grosseVideosPruefen = it) } }
-        items(p.filter) { f -> Zeile(f.text(), "Antippen entfernt den Filter", tippen = { p = p.copy(filter = p.filter - f) }) }
-        item { Knoepfe { Nebenknopf("Filter hinzufügen") { filterNeu = true } } }
+        Teil.AUSWAHL -> {
+            Rahmen("Was wird übertragen?", null, unten = { Hauptknopf("Übernehmen", tippen = zumSatz) }, zurueck = zumSatz) {
+                item { Absatz("Alle Fotos, Videos und anderen Dateien des Ordners samt Unterordnern. Filter schränken das ein.") }
+                items(p.filter) { f -> Zeile(f.text(), "Antippen entfernt den Filter", tippen = { p = p.copy(filter = p.filter - f) }) }
+                item { Knoepfe { Nebenknopf("Filter hinzufügen") { filterNeu = true } } }
+                item { Schalter("Große Videos nach dem Übertragen prüfen", "Liest jedes Video ab 64 MB zur Kontrolle zurück. Ausgeschaltet geht es etwa doppelt so schnell. Fotos werden immer geprüft.", p.grosseVideosPruefen) { p = p.copy(grosseVideosPruefen = it) } }
+            }
+            if (filterNeu) FilterFrage({ filterNeu = false }) { if (it !in p.filter) p = p.copy(filter = p.filter + it) }
+            return
+        }
+        null -> Unit
+    }
+
+    val unterordner by app.lade(p.handyOrdner, weg.besuch) { a -> p.handyOrdner.takeIf { it.isNotEmpty() }?.let { o -> a.laeufer.ordner(p)?.map { it.name }?.filter { it.isNotEmpty() }?.sortedBy { it.lowercase() } ?: emptyList<String>().takeIf { _ -> File(o).isDirectory } } }
+    fun oeffne(t: Teil) = { teil = t }
+    val satz = listOf<Pair<String, (() -> Unit)?>>(
+        "Sichere" to null,
+        (p.handyOrdner.ifEmpty { null }?.let { p.titel } ?: "Ordner wählen") to (if (neu) oeffne(Teil.HANDY) else null),
+        (if (p.filter.isEmpty()) "mit Unterordnern" else if (p.filter.size == 1) "mit 1 Filter" else "mit ${p.filter.size} Filtern") to oeffne(Teil.AUSWAHL),
+        "vom Handy nach" to null,
+        (if (nasGewaehlt) p.nasOrdner.substringAfterLast('/').ifEmpty { konten.firstOrNull { it.id == p.kontoId }?.freigabe ?: "?" } else "NAS-Ordner wählen") to (if (neu) oeffne(Teil.NAS) else null),
+        "auf dem NAS," to null,
+        (if (taeglich) "täglich um ${uhrzeit(zeit) ?: "?"} Uhr" else p.zeitplan.text()) to oeffne(Teil.ZEITPLAN),
+        (if (p.zeitplan != null && p.nurBeimLaden) "beim Laden und" else "und") to null,
+        (if (p.zeitplan != null && namen.isNotEmpty()) "nur im WLAN ${namen.joinToString(" oder ")}" else "nur im WLAN") to (if (p.zeitplan != null) oeffne(Teil.WLAN) else null),
+        "." to null,
+    )
+    Rahmen(if (neu) "Neues Ordnerpaar" else "Ordnerpaar bearbeiten", weg, unten = {
+        if (aktion.laeuft) LinearProgressIndicator(Modifier.fillMaxWidth())
+        Hauptknopf(if (neu) "Vorschau ansehen" else "Speichern", gut && !aktion.laeuft) { sichere(false) }
+    }) {
+        aktion.fehler?.let { item { Fehlertext(it) } }
+        if (neu) item { Rechtehinweis(app, weg, netz = true, dateien = true) }
+        item { Satz(satz) }
+        if (p.handyOrdner.isNotEmpty()) unterordner?.let { u ->
+            item { Absatz(handyText(p.handyOrdner) + if (nasGewaehlt) " nach ${nasText(konten.firstOrNull { it.id == p.kontoId }, p.nasOrdner)}" else "", MaterialTheme.colorScheme.onSurface) }
+            item {
+                Absatz(when (u.size) {
+                    0 -> "Der Ordner hat zurzeit keine Unterordner mit Fotos. Neue sichert die App von selbst mit."
+                    1 -> "1 Unterordner gefunden: ${u[0]}. Auf dem NAS entsteht dieselbe Ordnung."
+                    else -> "${u.size} Unterordner gefunden, darunter ${u.take(3).let { it.dropLast(1).joinToString(", ") + " und " + it.last() }}. Auf dem NAS entsteht dieselbe Ordnung."
+                })
+            }
+        }
+        if (neu && konten.size > 1) { abschnitt("Auf welches NAS"); items(konten, { "konto${it.id}" }) { k -> Wahl(k.freigabe, "auf ${k.adresse}", p.kontoId == k.id) { if (p.kontoId != k.id) { p = p.copy(kontoId = k.id, nasOrdner = ""); nasGewaehlt = false } } } }
+        abschnitt("Richtung")
+        item {
+            Row(Modifier.padding(horizontal = 10.dp).clip(RoundedCornerShape(8.dp)).background(farben.akzentFeld).fillMaxWidth().padding(14.dp, 10.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
+                Zeichen(Symbol.PFEIL, null, 24.dp, farben.akzent)
+                Column { Text("Vom Handy zum NAS", style = MaterialTheme.typography.titleMedium); Text("Neue Fotos werden gesichert", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+            }
+        }
+        item { Spacer(Modifier.padding(5.dp)); Absatz("Die App löscht nichts, weder hier noch dort." + if (neu) "" else " Für andere Ordner bitte ein neues Ordnerpaar anlegen.") }
     }
     if (uebernehmen) Frage(
         "Ordner übernehmen?", "Dieser Ordner auf dem NAS gehörte schon zu einem Ordnerpaar der App, zum Beispiel vor einer Neuinstallation. Nach dem Übernehmen kann das andere Ordnerpaar ihn nicht mehr benutzen. Die Fotos bleiben unverändert.", "Übernehmen",
         { sichere(true) }, { uebernehmen = false },
     )
-    if (filterNeu) FilterFrage({ filterNeu = false }) { if (it !in p.filter) p = p.copy(filter = p.filter + it) }
 }
 private const val ANLEITUNG = "anleitung_gezeigt"
 
@@ -199,7 +259,7 @@ private fun Filter.text() = (if (ausschliessen) "Nicht übertragen: " else "Nur 
     var f by remember { mutableStateOf(Filter(Filterart.ENDUNG, "", true)) }
     Frage("Filter hinzufügen", "Ausschließen hat immer Vorrang. Groß- und Kleinschreibung spielt keine Rolle.", "Hinzufügen", { if (f.wert.isNotBlank()) nimm(f.copy(wert = f.wert.trim())) }, schliesse) {
         Row { listOf(true to "Nicht übertragen", false to "Nur übertragen").forEach { (aus, t) -> FilterChip(f.ausschliessen == aus, { f = f.copy(ausschliessen = aus) }, { Text(t) }, Modifier.padding(end = 8.dp)) } }
-        androidx.compose.foundation.layout.FlowRow { listOf(Filterart.ENDUNG to "Endung", Filterart.NAMENSTEIL to "Namensteil", Filterart.ORDNER to "Unterordner").forEach { (a, t) -> FilterChip(f.art == a, { f = f.copy(art = a) }, { Text(t) }, Modifier.padding(end = 8.dp)) } }
+        FlowRow { listOf(Filterart.ENDUNG to "Endung", Filterart.NAMENSTEIL to "Namensteil", Filterart.ORDNER to "Unterordner").forEach { (a, t) -> FilterChip(f.art == a, { f = f.copy(art = a) }, { Text(t) }, Modifier.padding(end = 8.dp)) } }
         androidx.compose.material3.OutlinedTextField(f.wert, { f = f.copy(wert = it) }, Modifier.fillMaxWidth(), singleLine = true, label = { Text(when (f.art) { Filterart.ENDUNG -> "Endung, zum Beispiel jpg"; Filterart.NAMENSTEIL -> "Teil des Namens"; Filterart.ORDNER -> "Unterordner, zum Beispiel Screenshots" }) })
     }
 }
@@ -211,7 +271,7 @@ private fun Filter.text() = (if (ausschliessen) "Nicht übertragen: " else "Nur 
     val ordner by app.lade(hier, weg.besuch) { hier.listFiles { f -> f.isDirectory && !f.name.startsWith(".") }?.sortedBy { it.name.lowercase() } ?: emptyList() }
     fun hoch() { if (hier == wurzel) zurueck() else hier = hier.parentFile ?: wurzel }
     BackHandler { hoch() }
-    Rahmen("Ordner auf dem Handy", null, { TextButton(zurueck) { Text("Abbrechen") } }, { Hauptknopf("Diesen Ordner wählen", hier != wurzel) { nimm(hier.path) } }) {
+    Rahmen("Ordner auf dem Handy", null, { TextButton(zurueck) { Text("Abbrechen") } }, { Hauptknopf("Diesen Ordner wählen", hier != wurzel) { nimm(hier.path) } }, ::hoch) {
         item { Absatz(handyText(hier.path), MaterialTheme.colorScheme.onSurface) }
         if (hier != wurzel) item { Zeile("Eine Ebene höher", tippen = { hoch() }) }
         else File(wurzel, "DCIM/Camera").takeIf { it.isDirectory }?.let { k -> item { Zeile("Kamera", handyText(k.path), tippen = { hier = k }) } }
@@ -230,10 +290,10 @@ private fun Filter.text() = (if (ausschliessen) "Nicht übertragen: " else "Nur 
     fun hoch() { if (hier.isEmpty()) zurueck() else if (!aktion.laeuft) hier = hier.substringBeforeLast('/', "") }
     fun unter(n: String) = if (hier.isEmpty()) n else "$hier/$n"
     BackHandler { hoch() }
-    Rahmen("Ordner auf dem NAS", null, { TextButton(zurueck) { Text("Abbrechen") } }, { Hauptknopf("Diesen Ordner wählen", bereit) { nimm(hier) } }) {
+    Rahmen("Ordner auf dem NAS", null, { TextButton(zurueck) { Text("Abbrechen") } }, { Hauptknopf("Diesen Ordner wählen", bereit) { nimm(hier) } }, ::hoch) {
         item { Absatz(hier.ifEmpty { "Oberste Ebene der Freigabe" }, MaterialTheme.colorScheme.onSurface) }
         aktion.fehler?.let { item { Fehlertext(it); Knoepfe { Nebenknopf("Noch einmal versuchen") { lade() } } } }
-        if (aktion.laeuft) item { LinearProgressIndicator(Modifier.fillMaxWidth().padding(16.dp)) }
+        if (aktion.laeuft) item { LinearProgressIndicator(Modifier.fillMaxWidth().padding(RAND, 16.dp)) }
         if (hier.isNotEmpty()) item { Zeile("Eine Ebene höher", tippen = { hoch() }) }
         items(ordner, { it }) { o -> Zeile(o, tippen = { if (!aktion.laeuft) hier = unter(o) }) }
         if (bereit) item { Knoepfe { Nebenknopf("Neuer Ordner") { neu = "" } } }

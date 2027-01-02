@@ -55,6 +55,8 @@ abstract class AppTest {
         app.laeufer.verbindung = { _, ordner, _ -> if (ordner.isEmpty()) verbindung else Verbindungsart { beimVerbinden(); zielHuelle(OrdnerZiel(File(nas, ordner))) } }
         app.laeufer.takt = Takt(ruhezeitMs = 0, wiederverbinden = emptyList())
         app.laeufer.uhr = { jetzt }
+        // Androids eigener Weg zu kleinen Bildern stürzt in Robolectric ab, ihn prüft der Emulator.
+        app.bilder = { f, _ -> f.takeIf { it.isFile }?.readBytes()?.let { android.graphics.BitmapFactory.decodeByteArray(it, 0, it.size, android.graphics.BitmapFactory.Options().apply { inSampleSize = 4 }) } }
         rechte()
         imWlan()
     }

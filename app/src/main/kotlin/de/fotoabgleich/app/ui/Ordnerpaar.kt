@@ -1,11 +1,11 @@
 package de.fotoabgleich.app.ui
 
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -18,17 +18,20 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import de.fotoabgleich.app.FotoApp
 import de.fotoabgleich.app.Konto
-import de.fotoabgleich.app.Lauf
 import de.fotoabgleich.app.Ordnerpaar
 import de.fotoabgleich.app.Plan
+import de.fotoabgleich.app.dateien
 import de.fotoabgleich.app.datum
-import de.fotoabgleich.app.dauer
 import de.fotoabgleich.app.menge
 import de.fotoabgleich.app.text
+import de.fotoabgleich.app.zahl
 import de.fotoabgleich.kern.Ergebnis
 import de.fotoabgleich.kern.Fortschritt
 import de.fotoabgleich.kern.Phase
@@ -39,42 +42,7 @@ import java.util.concurrent.atomic.AtomicBoolean
 fun Zeitplan?.text() = when (this) { null -> "nur von Hand"; Zeitplan.Stuendlich -> "stündlich"; is Zeitplan.Taeglich -> "täglich um $uhrzeit Uhr" }
 fun nasText(k: Konto?, ordner: String) = listOfNotNull(k?.freigabe ?: "?", ordner.ifEmpty { null }).joinToString("/")
 fun handyText(pfad: String): String = pfad.removePrefix(android.os.Environment.getExternalStorageDirectory().path).trim('/').ifEmpty { "Interner Speicher" }
-fun Lauf.kurz() = bericht.ergebnis.text + when {
-    bericht.dateien == 1 -> ", 1 Datei"
-    bericht.dateien > 1 -> ", ${bericht.dateien} Dateien"
-    else -> ""
-}
-
-@Composable fun StartSeite(app: FotoApp, weg: Weg) {
-    val paare by app.lade(weg.besuch) { it.ablage.paare() }
-    val konten by app.lade { it.ablage.konten() }
-    val aktiv by app.laeufer.aktiv.collectAsState()
-    val start = rememberStart(app)
-    Rahmen("Fotoabgleich", null, {
-        TextButton({ weg.zu(Seite.Protokoll(null)) }) { Text("Protokoll") }
-        TextButton({ weg.zu(Seite.Einstellungen) }) { Text("Einstellungen") }
-    }) {
-        val p = paare ?: return@Rahmen
-        val k = konten ?: return@Rahmen
-        item { Rechtehinweis(app, weg, netz = k.isNotEmpty(), dateien = p.isNotEmpty()) }
-        if (p.any { it.zeitplan != null }) item { Zeitplanhinweis(app, weg, p) }
-        start.hinweis?.let { item { Fehlertext(it) } }
-        if (k.isEmpty()) {
-            item { Absatz("Diese App kopiert neue Fotos und Videos vom Handy auf das NAS. Sie löscht nie etwas, weder auf dem Handy noch auf dem NAS."); Knoepfe { Hauptknopf("NAS verbinden") { weg.zu(Seite.KontoBearbeiten(null)) } } }
-            return@Rahmen
-        }
-        if (p.isEmpty()) item { Absatz("Das NAS ist verbunden. Als Nächstes braucht es ein Ordnerpaar: welcher Ordner vom Handy wohin auf dem NAS soll.") }
-        if (p.size > 1) item {
-            Knoepfe {
-                if (aktiv.isEmpty()) Hauptknopf("Alle abgleichen") { start(p.filter { it.bestaetigt }.map { it.id }) }
-                else Nebenknopf("Alle abbrechen") { app.laeufer.brichAlleAb() }
-            }
-            HorizontalDivider()
-        }
-        items(p, { it.id }) { paar -> PaarZeile(app, weg, paar, k.firstOrNull { it.id == paar.kontoId }, paar.id in aktiv, aktiv[paar.id], start) }
-        item { Knoepfe { if (p.isEmpty()) Hauptknopf("Ordnerpaar anlegen") { weg.zu(Seite.PaarBearbeiten(null)) } else Nebenknopf("Ordnerpaar hinzufügen") { weg.zu(Seite.PaarBearbeiten(null)) } } }
-    }
-}
+val Ordnerpaar.titel get() = name.ifEmpty { "Interner Speicher" }
 
 /** Startet von Hand und sagt, wenn das nicht geht. */
 class Starter(private val app: FotoApp) {
@@ -89,36 +57,29 @@ class Starter(private val app: FotoApp) {
 }
 @Composable fun rememberStart(app: FotoApp) = remember { Starter(app) }
 
-@Composable private fun PaarZeile(app: FotoApp, weg: Weg, p: Ordnerpaar, k: Konto?, laeuft: Boolean, f: Fortschritt?, start: Starter) {
-    Column(Modifier.fillMaxWidth().clickable { weg.zu(Seite.Paar(p.id)) }.padding(vertical = 12.dp)) {
-        Text(p.name.ifEmpty { "Interner Speicher" }, Modifier.padding(horizontal = 16.dp), style = MaterialTheme.typography.titleMedium)
-        Absatz("${handyText(p.handyOrdner)} nach ${nasText(k, p.nasOrdner)}")
-        PaarStand(app, weg, p, laeuft, f, start)
-    }
-    HorizontalDivider()
-}
-
-/** Stand der Sicherung, Fortschritt und der passende Knopf. */
-@Composable private fun PaarStand(app: FotoApp, weg: Weg, p: Ordnerpaar, laeuft: Boolean, f: Fortschritt?, start: Starter, aufPaarSeite: Boolean = false) {
+/** Name, Richtung und Stand eines Ordnerpaars, darunter der passende Knopf. */
+@Composable private fun PaarStand(app: FotoApp, weg: Weg, p: Ordnerpaar, konto: Konto?, laeuft: Boolean, f: Fortschritt?, start: Starter) {
     val letzter by app.lade(p.id) { it.ablage.letzterLauf(p.id) }
     val offen by app.lade(p.id, weg.besuch, laeuft) { if (laeuft) null else it.laeufer.offen(p) }
+    val gestoert = letzter?.takeIf { it.bericht.ergebnis !in setOf(Ergebnis.ERFOLGREICH, Ergebnis.LAEUFT) }
+    Aussage(p.titel)
+    Row(Modifier.fillMaxWidth().padding(RAND, 4.dp).semantics(mergeDescendants = true) { }, Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) { Text("Handy", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant); Text(handyText(p.handyOrdner), style = MaterialTheme.typography.titleSmall) }
+        Strecke(
+            when { laeuft -> Streckenlage.UNTERWEGS; gestoert != null -> Streckenlage.GESTOERT; offen == 0 && p.zuletztVollstaendig != null -> Streckenlage.AKTUELL; else -> Streckenlage.WARTET },
+            if (f != null && f.bytesGesamt > 0) f.bytes.toFloat() / f.bytesGesamt else 0f,
+        )
+        Column(Modifier.weight(1f), horizontalAlignment = Alignment.End) { Text("NAS", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant); Text(nasText(konto, p.nasOrdner), style = MaterialTheme.typography.titleSmall, textAlign = androidx.compose.ui.text.style.TextAlign.End) }
+    }
     if (laeuft) {
-        if (f != null && f.phase == Phase.UEBERTRAGEN && f.bytesGesamt > 0) LinearProgressIndicator({ (f.bytes.toFloat() / f.bytesGesamt).coerceIn(0f, 1f) }, Modifier.fillMaxWidth().padding(16.dp, 8.dp))
-        else LinearProgressIndicator(Modifier.fillMaxWidth().padding(16.dp, 8.dp))
         Absatz(f.text(), MaterialTheme.colorScheme.onSurface)
         Knoepfe { Nebenknopf("Abbrechen") { app.laeufer.brichAb(p.id) } }
         return
     }
-    offen?.let { Absatz(when (it) { 0 -> "Alles übertragen"; 1 -> "1 Datei noch nicht übertragen"; else -> "$it Dateien noch nicht übertragen" }, MaterialTheme.colorScheme.onSurface) }
+    offen?.let { Absatz(when (it) { 0 -> "Auf dem Handy ist nichts Neues."; 1 -> "1 Datei ist noch nicht übertragen."; else -> "${zahl(it)} Dateien sind noch nicht übertragen." }, MaterialTheme.colorScheme.onSurface) }
     Absatz("Letzter vollständiger Abgleich: " + (p.zuletztVollstaendig?.let(::datum) ?: "noch keiner"))
-    letzter?.takeIf { it.bericht.ergebnis !in setOf(Ergebnis.ERFOLGREICH, Ergebnis.LAEUFT) }?.let { l ->
-        Fehlertext("Zuletzt ${l.bericht.ergebnis.text} (${datum(l.bericht.beginn)})" + if (l.bericht.ergebnis == Ergebnis.UNVOLLSTAENDIG) "" else ": ${l.bericht.text}")
-    }
-    Knoepfe {
-        if (!p.bestaetigt) Hauptknopf("Vorschau ansehen") { weg.zu(Seite.Vorschau(p.id)) }
-        else if (letzter?.bericht?.ergebnis == Ergebnis.ERSETZEN_OFFEN && !aufPaarSeite) Hauptknopf("Ansehen und entscheiden") { weg.zu(Seite.Paar(p.id)) }
-        else Hauptknopf("Abgleichen") { start(listOf(p.id)) }
-    }
+    gestoert?.let { l -> Fehlertext("Zuletzt ${l.bericht.ergebnis.text} (${datum(l.bericht.beginn)})" + if (l.bericht.ergebnis == Ergebnis.UNVOLLSTAENDIG) "" else ": ${l.bericht.text}") }
+    Knoepfe { if (!p.bestaetigt) Hauptknopf("Vorschau ansehen") { weg.zu(Seite.Vorschau(p.id)) } else Hauptknopf("Jetzt abgleichen") { start(listOf(p.id)) } }
 }
 
 @Composable fun PaarSeite(app: FotoApp, weg: Weg, id: Long) {
@@ -135,7 +96,7 @@ class Starter(private val app: FotoApp) {
     val p = paar
     if (geladen != null && p == null) { LaunchedEffect(Unit) { weg.zumStart() }; return }
     val ersetzenOffen = laeufe?.firstOrNull()?.bericht?.takeIf { it.ergebnis == Ergebnis.ERSETZEN_OFFEN }?.ersetzenOffen ?: 0
-    Rahmen(p?.name ?: "", weg, { TextButton({ weg.zu(Seite.PaarBearbeiten(id)) }, enabled = id !in aktiv) { Text("Bearbeiten") } }) {
+    Rahmen("Ordnerpaar", weg, { TextButton({ weg.zu(Seite.PaarBearbeiten(id)) }, enabled = id !in aktiv) { Text("Bearbeiten") } }) {
         if (p == null) return@Rahmen
         item { Rechtehinweis(app, weg, netz = true, dateien = true) }
         start.hinweis?.let { item { Fehlertext(it) } }
@@ -143,14 +104,12 @@ class Starter(private val app: FotoApp) {
         if (ersetzenOffen > 0 && id !in aktiv) item {
             Hinweis("$ersetzenOffen Dateien, die schon auf dem NAS liegen, haben sich auf dem Handy geändert. Das sind ungewöhnlich viele. Beim Ersetzen bewahrt die App die bisherigen Fassungen auf dem NAS auf.", "Ersetzen erlauben", { ersetzen = true }, "Dateien ansehen" to { laeufe?.firstOrNull()?.let { weg.zu(Seite.LaufDetail(it.id)) } ?: Unit })
         }
-        item { PaarStand(app, weg, p, id in aktiv, aktiv[id], start, aufPaarSeite = true); HorizontalDivider() }
-        item { Zeile("Auf dem Handy", handyText(p.handyOrdner)) }
-        item { Zeile("Auf dem NAS", nasText(konto, p.nasOrdner)) }
+        item { PaarStand(app, weg, p, konto, id in aktiv, aktiv[id], start) }
         item { Zeile("Zeitplan", p.zeitplan.text() + (if (p.zeitplan != null && p.nurBeimLaden) ", nur beim Laden" else "") + (if (p.zeitplan != null && p.wlans.isNotEmpty()) ", nur im WLAN ${p.wlans.joinToString(" oder ")}" else "")) }
         fehlt?.takeIf { it.isNotEmpty() }?.let { f -> item { Zeile("Auf dem NAS nicht mehr da", if (f.size == 1) "1 Datei. Sie wurde nicht von selbst wieder hochgeladen." else "${f.size} Dateien. Sie wurden nicht von selbst wieder hochgeladen.", tippen = { weg.zu(Seite.FehltAmNas(id)) }) } }
         abschnitt("Letzte Abgleiche")
         items(laeufe.orEmpty(), { it.id }) { LaufZeile(it, false) { weg.zu(Seite.LaufDetail(it.id)) } }
-        item { Knoepfe { Nebenknopf("Ganzes Protokoll") { weg.zu(Seite.Protokoll(id)) }; Nebenknopf("Ordnerpaar löschen", id !in aktiv) { loeschen = true } } }
+        item { Knoepfe { Nebenknopf("Ganzer Verlauf") { weg.zu(Seite.Protokoll(id)) }; Nebenknopf("Ordnerpaar löschen", id !in aktiv) { loeschen = true } } }
     }
     if (loeschen) Frage("Ordnerpaar löschen?", "Alle Fotos auf dem Handy und auf dem NAS bleiben unverändert. Die App vergisst nur, dass sie diese beiden Ordner abgleichen soll.", "Löschen", {
         aktion.starte({ app.ablage.loeschePaar(id); Plan.richteEin(app) }) { weg.zumStart() }
@@ -169,11 +128,11 @@ class Starter(private val app: FotoApp) {
     LaunchedEffect(id) { lade() }
     DisposableEffect(id) { onDispose { stopp.set(true) } }
     Rahmen("Vorschau", weg, unten = v?.let { { Hauptknopf("Abgleich starten") { aktion.starte({ app.ablage.bestaetige(id) }) { start(listOf(id)); if (start.hinweis == null) weg.zumStart() } } } }) {
-        item { Absatz("So würde der erste Abgleich ablaufen. Bis zum Start verändert die App nichts.") }
+        item { Aussage(v?.let { x -> if (x.uebertragen.isEmpty()) "Nichts Neues für das NAS." else "${dateien(x.uebertragen.size)} zum NAS." } ?: "Was wäre zu tun?", "So würde der erste Abgleich ablaufen. Bis zum Start verändert die App nichts.") }
         item { Rechtehinweis(app, weg, netz = true, dateien = true) }
         start.hinweis?.let { item { Fehlertext(it) } }
         aktion.fehler?.let { item { Fehlertext(it); Knoepfe { Nebenknopf("Noch einmal versuchen") { lade() } } } }
-        if (aktion.laeuft) item { LinearProgressIndicator(Modifier.fillMaxWidth().padding(16.dp)); Absatz("Vergleicht Handy und NAS") }
+        if (aktion.laeuft) item { LinearProgressIndicator(Modifier.fillMaxWidth().padding(RAND, 16.dp)); Absatz("Vergleicht Handy und NAS") }
         val x = v ?: return@Rahmen
         item { Zeile("Übertragen", "Neu auf dem Handy", if (x.uebertragen.isEmpty()) "0" else "${x.uebertragen.size} (${menge(x.bytes)})") }
         item { Zeile("Übernehmen", "Liegt schon mit gleichem Namen und gleicher Größe auf dem NAS. Die App vergleicht einmalig den Inhalt, das kann bei vielen Dateien dauern.", "${x.uebernehmen.size}") }
@@ -202,7 +161,3 @@ private fun androidx.compose.foundation.lazy.LazyListScope.liste(titel: String, 
     if (alle) Frage("Alle wieder hochladen?", "Beim nächsten Abgleich kommen ${fehlt?.size ?: 0} Dateien wieder auf das NAS.", "Hochladen", { aktion.starte({ app.ablage.ladeErneut(id, fehlt.orEmpty().map { it.first }) }) { } }, { alle = false })
 }
 
-@Composable fun LaufZeile(l: Lauf, mitName: Boolean, tippen: () -> Unit) = Zeile(
-    if (mitName) l.name else datum(l.bericht.beginn), (if (mitName) datum(l.bericht.beginn) + ", " else "") + l.anlass.text + ": " + l.kurz(),
-    if (l.bericht.ergebnis == Ergebnis.LAEUFT) null else dauer(l.bericht.dauerMs), tippen, if (l.bericht.ergebnis in setOf(Ergebnis.FEHLGESCHLAGEN, Ergebnis.UNVOLLSTAENDIG)) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
-)

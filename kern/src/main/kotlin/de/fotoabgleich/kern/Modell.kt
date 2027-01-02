@@ -110,6 +110,32 @@ data class Vorschau(
 
 enum class Phase { VERBINDEN, PRUEFEN, UEBERTRAGEN }
 
-data class Fortschritt(val phase: Phase, val fertig: Int = 0, val gesamt: Int = 0, val bytes: Long = 0, val bytesGesamt: Long = 0, val datei: String = "") {
+data class Fortschritt(
+    val phase: Phase, val fertig: Int = 0, val gesamt: Int = 0, val bytes: Long = 0, val bytesGesamt: Long = 0, val datei: String = "", val dateiGroesse: Long = 0,
+    /** Gemessen über die letzten Sekunden. null, solange es dafür zu früh ist. */
+    val bytesProSekunde: Double? = null,
+    /** Die Ordner, in denen dieser Lauf etwas überträgt. */
+    val ordner: List<Ordnerstand> = emptyList(),
+) {
     val offen get() = gesamt - fertig
+    val restMs: Long? get() = bytesProSekunde?.takeIf { it > 0 }?.let { ((bytesGesamt - bytes).coerceAtLeast(0) / it * 1000).toLong() }
+}
+
+/** Zahlen zu einem Ordner der obersten Ebene eines Ordnerpaars. [name] ist leer für Dateien, die in keinem Unterordner liegen. */
+data class Ordnerstand(val name: String, val gesamt: Int, val offen: Int) {
+    val fertig get() = gesamt - offen
+}
+
+/** Schätzt die aktuelle Geschwindigkeit aus der Zahl der bisher übertragenen Bytes. */
+class Tempomesser(private val nano: () -> Long = System::nanoTime) {
+    private val proben = ArrayDeque<Pair<Long, Long>>()
+    /** Nimmt den neuen Stand auf und gibt Byte pro Sekunde zurück, null in der ersten Sekunde. */
+    @Synchronized fun melde(bytes: Long): Double? {
+        val jetzt = nano()
+        if (proben.isEmpty() || jetzt - proben.last().first >= ABSTAND) proben += jetzt to bytes
+        while (proben.size > 2 && jetzt - proben[1].first >= FENSTER) proben.removeFirst()
+        val (ab, zuvor) = proben.first()
+        return if (jetzt - ab < SEKUNDE) null else (bytes - zuvor).coerceAtLeast(0) / ((jetzt - ab) / 1e9)
+    }
+    private companion object { const val SEKUNDE = 1_000_000_000L; const val ABSTAND = SEKUNDE / 4; const val FENSTER = 10 * SEKUNDE }
 }

@@ -9,6 +9,8 @@ import android.os.Build
 import de.fotoabgleich.kern.Ergebnis
 import de.fotoabgleich.kern.Fehler
 import de.fotoabgleich.kern.Fehlerart
+import de.fotoabgleich.kern.Meldung
+import de.fotoabgleich.kern.Meldungsart
 import de.fotoabgleich.kern.Fortschritt
 import de.fotoabgleich.kern.Zeitplan
 import org.junit.Test
@@ -64,6 +66,19 @@ class LaeuferTest : AppTest() {
         app.ablage.schliesseVerwaisteLaeufe()
         assertEquals(Ergebnis.ABGEBROCHEN, letzter(a)!!.ergebnis)
         vonHand(a); assertEquals(Ergebnis.ERFOLGREICH, letzter(a)!!.ergebnis); assertEquals(listOf("a.jpg"), amNas("A"))
+    }
+    // Auch hier ist der beendete Prozess nachgestellt: Was der Läufer bis dahin notiert hat, steht schon in der Datenbank.
+    @Test fun `nach einem beendeten Prozess nennt das Protokoll die schon angekommenen Dateien`() {
+        val a = paar("A"); val id = app.ablage.beginneLauf(app.ablage.paar(a)!!, Anlass.HAND, true, jetzt)
+        app.ablage.merkeAngekommen(id, listOf(Meldung("Wandern/a.jpg", Meldungsart.UEBERTRAGEN), Meldung("b.jpg", Meldungsart.ERSETZT)), 30); app.ablage.merkeAngekommen(id, listOf(Meldung("c.jpg", Meldungsart.UEBERTRAGEN)), 10)
+        app.ablage.schliesseVerwaisteLaeufe()
+        assertEquals(3 to 40L, letzter(a)!!.let { it.dateien to it.bytes }); assertEquals(setOf("Wandern/a.jpg", "b.jpg", "c.jpg"), app.ablage.angekommen(app.ablage.laeufe(a)).map { it.pfad }.toSet())
+    }
+    @Test fun `waehrend eines langen Laufs notiert der Laeufer, was angekommen ist, und am Ende steht jede Datei einmal da`() {
+        repeat(4) { foto("A", "$it.jpg") }; val a = paar("A"); app.laeufer.takt = app.laeufer.takt.copy(verbindungen = 1)
+        var mittendrin = -1; var n = 0
+        zielHuelle = { z -> object : de.fotoabgleich.kern.Ziel by z { override fun teildatei(name: String, fortsetzen: Boolean, voraus: Int): de.fotoabgleich.kern.Teildatei { Thread.sleep(600); if (++n == 4) mittendrin = app.ablage.angekommen(app.ablage.laeufe(a)).size; return z.teildatei(name, fortsetzen, voraus) } } }
+        vonHand(a); assertTrue(mittendrin in 1..3, "$mittendrin"); assertEquals(4, letzter(a)!!.dateien); assertEquals(listOf("0.jpg", "1.jpg", "2.jpg", "3.jpg"), app.ablage.angekommen(app.ablage.laeufe(a)).map { it.pfad }.sorted())
     }
     @Test fun SR_ed76c4_AK_kx8c_Abbrechen_beendet_den_Lauf_und_steht_im_Protokoll() {
         foto("A", "a.jpg"); val a = paar("A")

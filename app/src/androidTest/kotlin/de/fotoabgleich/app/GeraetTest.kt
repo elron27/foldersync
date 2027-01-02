@@ -99,6 +99,9 @@ class GeraetTest {
         assertEquals(Plan.Start.LAEUFT_AN, Plan.starteVonHand(app, listOf(id)))
         val l = warteAufLauf(1, Anlass.HAND); erfolgreich(l)
         assertEquals(3, l.bericht.dateien); assertEquals(perUsb(mit), amNas("mit-ort.jpg")); assertEquals(perUsb(tief), amNas("a/b/tief.jpg")); assertNotNull(amNas("ü '%.jpg"))
+        // Der Verlauf zeigt genau diese Dateien, mit kleinen Bildern vom Handy.
+        assertEquals(setOf("mit-ort.jpg", "a/b/tief.jpg", "ü '%.jpg"), app.ablage.angekommen(listOf(l)).map { it.pfad }.toSet())
+        vorschaubild(mit, 200)!!.let { assertTrue("${it.width}x${it.height}", it.width in 100..400) }; assertNull(vorschaubild(File(ordner, "fehlt.jpg"), 200))
     }
 
     @Test fun t4_Zeitplan_findet_neue_Fotos_ueber_den_Medienindex() {
@@ -127,7 +130,7 @@ class GeraetTest {
         assumeTrue(argumente.getString("nachUpdate") == "ja")
         assertEquals(konto.copy(id = app.ablage.konten().single().id), app.ablage.konten().single())
         assertEquals("kein Release-Build", 0, app.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE)
-        assertEquals(2L, app.packageManager.getPackageInfo(app.packageName, 0).longVersionCode)
+        assertEquals(3L, app.packageManager.getPackageInfo(app.packageName, 0).longVersionCode)
         app.laeufer.laufeAlle(listOf(paar().id), Anlass.HAND, app.laeufer.netz.wlan()) { false }
         val l = app.ablage.letzterLauf(paar().id)!!; erfolgreich(l); assertEquals(0, l.bericht.dateien); assertEquals(0, l.bericht.uebernommen)
     }

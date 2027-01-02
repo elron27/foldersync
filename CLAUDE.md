@@ -39,7 +39,7 @@
 20. Keine Zugangsdaten in Repo, Memory oder Nachrichten. .env bleibt lokal.
 
 ## 6. Design und Frontend
-21. Konkrete Verbotsliste statt "nicht generisch" (Startliste: kein cremefarbener Hintergrund, keine kursiven Akzentwörter in Überschriften, keine Emoji als Icons, keine Lila-Blau-Verläufe, keine Karten-Raster mit Schatten als Standardlayout, keine nachgezeichnete Android-Statusleiste, kein Zustand nur über Farbe ohne Text); nach jedem Entwurf ergänzen.
+21. Konkrete Verbotsliste statt "nicht generisch" (Startliste: kein cremefarbener Hintergrund, keine kursiven Akzentwörter in Überschriften, keine Emoji als Icons, keine Lila-Blau-Verläufe, keine Karten-Raster mit Schatten als Standardlayout, keine nachgezeichnete Android-Statusleiste, kein Zustand nur über Farbe ohne Text, keine Wörter, die bei großer Schrift mitten im Wort umbrechen, keine Möglichkeiten zeigen, die es noch nicht gibt); nach jedem Entwurf ergänzen.
 22. UI-Änderungen mit Playwright-Screenshot (Desktop und Handy) prüfen; für Detailvergleiche hochaufgelöst und zugeschnitten.
 
 ## 7. Unverändert gültig
