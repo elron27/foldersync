@@ -502,7 +502,8 @@ class Abgleich(
      */
     private fun ohneVerschobene(alle: List<Schritt.Loeschen>, nas: Map<String, Eintrag>, staende: List<Stand>): List<Schritt.Loeschen> {
         if (alle.none { it.handy != null }) return alle
-        val bekannt = staende.filter { !it.ausstehend }.mapTo(HashSet()) { Namen.schluessel(it.nasPfad) }
+        // Liegt an einem bekannten Platz etwas anderes als gemerkt, kann auch das die verschobene Datei sein.
+        val bekannt = staende.filter { s -> !s.ausstehend && nas[Namen.schluessel(s.nasPfad)]?.let { it.groesse == s.nasGroesse && zeitGleich(it.zeit, s.nasZeit) } == true }.mapTo(HashSet()) { Namen.schluessel(it.nasPfad) }
         val neu = nas.filter { (name, n) -> name !in bekannt && n.groesse > 0 && paar.filter.erlaubt(n.pfad) && !Namen.nasPfadAuslassen(n.pfad) }.values.groupBy { it.groesse }
         val (fragen, sicher) = alle.partition { it.handy != null && it.stand.nasGroesse in neu }
         val geloescht = ConcurrentLinkedQueue<Schritt.Loeschen>()

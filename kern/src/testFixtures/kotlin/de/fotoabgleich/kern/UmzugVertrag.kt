@@ -128,6 +128,11 @@ abstract class UmzugVertrag : VertragBasis() {
         amNas("o/a.jpg", inhalt(500)); for (i in 1..3) amNas("$i.jpg", inhalt(60 + i)); lauf(loeschen = true).erfolgreich(); verschiebe("o/a.jpg", "p/a.jpg"); foto("p/a.jpg", inhalt(4_000)); lauf(loeschen = true)
         val neu = inhalt(700); amNas("o/a.jpg", neu); assertTrue(File(handy, "o/a.jpg").delete()); assertEquals(1, lauf(loeschen = true).geholt); assertContentEquals(neu, aufHandy("o/a.jpg")); assertEquals(0, lauf(loeschen = true).let { it.dateien + it.geloescht + it.verschoben })
     }
+    @Test fun `ueber ein auf dem Handy geaendertes Foto verschoben bleibt es auf dem Handy, wo es ist`() {
+        val d = inhalt(500); amNas("o/a.jpg", d, neueZeit); amNas("p/a.jpg", inhalt(600)); for (i in 1..3) amNas("$i.jpg", inhalt(60 + i)); lauf(Richtung.ZUM_HANDY, loeschen = true).erfolgreich()
+        val eigenes = foto("p/a.jpg", inhalt(900)); assertTrue(File(nas, "p/a.jpg").delete()); verschiebe("o/a.jpg", "p/a.jpg")
+        repeat(2) { assertEquals(0, lauf(Richtung.ZUM_HANDY, loeschen = true).let { it.geloescht + it.dateien + it.verschoben }) }; assertContentEquals(d, aufHandy("o/a.jpg")); assertContentEquals(eigenes, aufHandy("p/a.jpg")); assertEquals(0, handyKorb().size)
+    }
     @Test fun `verschoben wird nur genau die erwartete Datei, nie auf einen belegten Namen und nie im Ordner der App`() {
         foto("a.jpg"); foto("b.jpg"); val o = OrdnerAblage(handy); val e = Eintrag("a.jpg", 50_000, 1_700_000_000_000)
         assertFalse(o.verschiebe(e.copy(groesse = 1), "c.jpg")); assertFalse(o.verschiebe(e.copy(zeit = 5), "c.jpg")); assertFalse(o.verschiebe(e.copy(pfad = "fehlt.jpg"), "c.jpg")); assertEquals(Fehlerart.NAME_BELEGT, assertFailsWith<Fehler> { o.verschiebe(e, "b.jpg") }.art)
