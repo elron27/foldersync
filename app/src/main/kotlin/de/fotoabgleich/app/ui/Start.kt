@@ -90,12 +90,15 @@ private const val KURZ = 7
     val aktiv by app.laeufer.aktiv.collectAsState()
     val geladen by app.lade(weg.besuch) { a -> a.ablage.paare().let { p -> Lage(p, a.ablage.konten(), p.mapNotNull { a.ablage.letzterLauf(it.id) }.associateBy { it.paarId }) } }
     // Das Auflisten dauert bei vielen Fotos einen Moment, deshalb steht die Aussage schon vorher da.
-    val ordner by app.lade(weg.besuch, aktiv.keys) { a -> a.ablage.paare().associate { it.id to a.laeufer.ordner(it) } }
+    val laeufe = geladen?.letzte?.values?.map { it.id to it.bericht.ergebnis }
+    val gelesen by app.lade(weg.besuch, aktiv.keys, laeufe) { a -> laeufe?.let { it to a.ablage.paare().associate { p -> p.id to a.laeufer.ordner(p) } } }
     val start = rememberStart(app)
     var alle by rememberSaveable { mutableStateOf(false) }
     val l = geladen ?: return
     val mangel = rechtemangel(app, weg, netz = l.konten.isNotEmpty(), dateien = l.paare.isNotEmpty())
     val laeuft = aktiv.isNotEmpty()
+    // Nach einem Lauf gilt die Zählung von vorher nicht mehr. Bis die neue da ist, nennt die Seite lieber keine Zahl.
+    val ordner = gelesen?.takeIf { laeuft || it.first == laeufe }?.second
     val f = aktiv.values.firstOrNull { it != null }
     val offen = ordner?.filterKeys { id -> l.bereit.any { it.id == id } }?.values?.sumOf { o -> o.orEmpty().sumOf { it.offen } }
     val kopf = if (laeuft) laufkopf(f) else ruhekopf(weg, l, mangel, offen, ordner?.let { o -> l.bereit.firstOrNull { it.id in o && o[it.id] == null } }, start)
