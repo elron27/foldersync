@@ -173,7 +173,7 @@ private val BILDER = Dispatchers.IO.limitedParallelism(3)
     val b = l.bericht
     val was = when {
         b.ergebnis == Ergebnis.LAEUFT -> "läuft gerade"
-        b.dateien + b.geloescht > 0 -> listOfNotNull("${zahl(b.hochgeladen)} zum NAS".takeIf { b.hochgeladen > 0 }, "${zahl(b.geholt)} zum Handy".takeIf { b.geholt > 0 }, "${zahl(b.geloescht)} in den Papierkorb".takeIf { b.geloescht > 0 }).joinToString(", ")
+        b.dateien + b.geloescht + b.verschoben > 0 -> listOfNotNull("${zahl(b.hochgeladen)} zum NAS".takeIf { b.hochgeladen > 0 }, "${zahl(b.geholt)} zum Handy".takeIf { b.geholt > 0 }, "${zahl(b.verschoben)} auf dem Handy verschoben".takeIf { b.verschoben > 0 }, "${zahl(b.geloescht)} in den Papierkorb".takeIf { b.geloescht > 0 }).joinToString(", ")
         b.ergebnis == Ergebnis.ERFOLGREICH -> "nichts Neues"
         else -> null
     }
@@ -192,7 +192,7 @@ private val BILDER = Dispatchers.IO.limitedParallelism(3)
     val feld = when (l?.bericht?.ergebnis) { Ergebnis.LAEUFT -> farben.laeuft; in GESTOERT -> farben.fehler; else -> farben.ruhig }
     Rahmen(l?.name?.ifEmpty { "Interner Speicher" } ?: "Abgleich", weg, feld = feld, kopf = l?.bericht?.let { b -> {
         Aussage(
-            when { b.ergebnis == Ergebnis.LAEUFT -> "Dieser Abgleich läuft."; b.ergebnis == Ergebnis.FEHLGESCHLAGEN -> "Der Abgleich ist fehlgeschlagen."; b.dateien == 1 -> "1 Datei ist angekommen."; b.dateien > 0 -> "${dateien(b.dateien)} sind angekommen."; b.geloescht > 0 -> "${dateien(b.geloescht)} in den Papierkorb verschoben."; b.ergebnis == Ergebnis.ERFOLGREICH -> "Nichts Neues."; else -> "Nichts angekommen." },
+            when { b.ergebnis == Ergebnis.LAEUFT -> "Dieser Abgleich läuft."; b.ergebnis == Ergebnis.FEHLGESCHLAGEN -> "Der Abgleich ist fehlgeschlagen."; b.dateien == 1 -> "1 Datei ist angekommen."; b.dateien > 0 -> "${dateien(b.dateien)} sind angekommen."; b.verschoben > 0 -> "${dateien(b.verschoben)} auf dem Handy verschoben."; b.geloescht > 0 -> "${dateien(b.geloescht)} in den Papierkorb verschoben."; b.ergebnis == Ergebnis.ERFOLGREICH -> "Nichts Neues."; else -> "Nichts angekommen." },
             if (b.text != b.ergebnis.text) b.text + "." else null, feld,
         )
     } }) {
@@ -201,7 +201,7 @@ private val BILDER = Dispatchers.IO.limitedParallelism(3)
         angekommen(geladen!!.first()!!.second, farbe)
         for ((art, titel) in listOf(
             Meldungsart.FEHLER to "Fehler", Meldungsart.UEBERSPRUNGEN to "Übersprungen", Meldungsart.BELEGT to "Name schon vergeben", Meldungsart.KONFLIKT to "Auf beiden Seiten geändert",
-            Meldungsart.LOESCHEN_WARTET to "Wartet auf deine Zustimmung zum Löschen", Meldungsart.NAS_PAPIERKORB to "Auf dem NAS in den Papierkorb verschoben", Meldungsart.HANDY_PAPIERKORB to "Auf dem Handy in den Papierkorb verschoben", Meldungsart.BEHALTEN to "Auf einer Seite gelöscht, auf der anderen behalten",
+            Meldungsart.HANDY_VERSCHOBEN to "Auf dem Handy verschoben, wie auf dem NAS", Meldungsart.LOESCHEN_WARTET to "Wartet auf deine Zustimmung zum Löschen", Meldungsart.NAS_PAPIERKORB to "Auf dem NAS in den Papierkorb verschoben", Meldungsart.HANDY_PAPIERKORB to "Auf dem Handy in den Papierkorb verschoben", Meldungsart.BEHALTEN to "Auf einer Seite gelöscht, auf der anderen behalten",
             Meldungsart.ERSETZT to "Auf dem NAS ersetzt, bisherige Fassung aufbewahrt", Meldungsart.HANDY_ERSETZT to "Auf dem Handy ersetzt, bisherige Fassung aufbewahrt", Meldungsart.AM_NAS_GEAENDERT to "Auf dem NAS verändert",
         )) {
             val m = b.meldungen.filter { it.art == art }

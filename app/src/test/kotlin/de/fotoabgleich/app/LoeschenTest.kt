@@ -30,7 +30,8 @@ class LoeschenTest : AppTest() {
 
     private fun warte(text: String, teil: Boolean = true) = ui.waitUntil("\"$text\" erscheint", 15_000) { ui.onAllNodesWithText(text, teil).fetchSemanticsNodes().isNotEmpty() }
     private fun tippe(text: String) { val m = hasText(text) and isEnabled(); ui.waitUntil("\"$text\" lässt sich antippen", 15_000) { ui.onAllNodes(m).fetchSemanticsNodes().isNotEmpty() }; ui.onAllNodes(m)[0].performClick(); ui.waitForIdle() }
-    private fun rolle(text: String) { ui.waitUntil("Seite ist geladen", 15_000) { ui.onAllNodes(hasScrollToNodeAction()).fetchSemanticsNodes().isNotEmpty() }; ui.onNode(hasScrollToNodeAction()).performScrollToNode(hasText(text, true)); ui.waitForIdle() }
+    /** Seiten laden ihre Teile nacheinander. Die gesuchte Zeile kann deshalb nach der Seite erscheinen. */
+    private fun rolle(text: String) { ui.waitUntil("\"$text\" lässt sich anrollen", 15_000) { ui.onAllNodes(hasScrollToNodeAction()).fetchSemanticsNodes().size == 1 && runCatching { ui.onNode(hasScrollToNodeAction()).performScrollToNode(hasText(text, true)) }.isSuccess }; ui.waitForIdle() }
     private fun zu(s: Seite) { ui.runOnUiThread { HauptActivity::class.java.getDeclaredField("weg").apply { isAccessible = true }.let { (it.get(ui.activity) as Weg).neu(s) } }; ui.waitForIdle() }
 
     private fun amHandy(name: String) = handy(name).walk().filter { it.isFile && ".fotoabgleich" !in it.path }.map { it.relativeTo(handy(name)).path }.sorted().toList()

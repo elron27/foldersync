@@ -29,7 +29,7 @@ android {
     buildFeatures { compose = true }
     compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
     packaging { resources.excludes += listOf("META-INF/versions/**", "META-INF/*.MF", "META-INF/LICENSE*", "META-INF/NOTICE*", "META-INF/DEPENDENCIES") }
-    testOptions { unitTests.isIncludeAndroidResources = true; unitTests.all { it.environment("LC_ALL", "C.UTF-8"); it.maxHeapSize = "2g" } }
+    testOptions { unitTests.isIncludeAndroidResources = true; unitTests.all { it.environment("LC_ALL", "C.UTF-8"); it.maxHeapSize = "2g"; it.testLogging { events("failed", "skipped"); exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL } } }
     lint { abortOnError = true; checkReleaseBuilds = false }
 }
 

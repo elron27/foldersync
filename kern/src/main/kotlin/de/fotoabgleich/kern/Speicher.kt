@@ -73,6 +73,11 @@ interface Handyablage : Schreibort {
      * landet "Wandern" dort, und der gemerkte Name muss zu dem passen, was die nächste Auflistung nennt.
      */
     fun ordner(pfad: String): String
+    /**
+     * Gibt [datei] den Namen [ziel], dessen Ordner es schon gibt. false, wenn dort nicht mehr genau diese Datei liegt, gemessen an Größe und Zeit.
+     * Scheitert mit [Fehlerart.NAME_BELEGT], wenn es den Namen schon gibt. Der Inhalt bleibt in jedem Fall unberührt.
+     */
+    fun verschiebe(datei: Eintrag, ziel: String): Boolean
     /** Die fertige Datei liegt unter ihrem endgültigen Namen. Auf Android erfährt es hier die Galerie. */
     fun angekommen(pfad: String) = Unit
 }

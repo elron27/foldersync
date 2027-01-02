@@ -143,6 +143,20 @@ class GeraetTest {
         for ((wo, name) in listOf(MediaStore.Images.Media.EXTERNAL_CONTENT_URI to "foto.jpg", MediaStore.Video.Media.EXTERNAL_CONTENT_URI to "film.mp4")) { while (!inGalerie(wo, name)) { assertTrue("$name fehlt. Index: ${index()}", System.nanoTime() < ende); Thread.sleep(200) } }
     }
 
+    @Test fun t6_SR_36c78f_AK_t9gs_auf_dem_NAS_verschobenes_Foto_steht_auch_in_der_Galerie_am_neuen_Platz() {
+        val vorher = amNas("VomPC/foto.jpg")
+        SmbArt(Zugang(konto.adresse, konto.port, konto.freigabe, konto.benutzer, passwort), nasOrdner).verbinde().use { z ->
+            val korb = Namen.PAPIERKORB + "/2027-01-01_00-00-00_0000"; z.ordnerAnlegen(korb); z.ordnerAnlegen("Umgezogen")
+            assertTrue(z.inPapierkorb(z.eintrag("VomPC/foto.jpg")!!, "$korb/foto.jpg")); z.ausPapierkorb("$korb/foto.jpg", "Umgezogen/foto.jpg")
+        }
+        app.laeufer.laufeAlle(listOf(paar().id), Anlass.HAND, app.laeufer.netz.wlan()) { false }
+        val l = app.ablage.lauf(app.ablage.letzterLauf(paar().id)!!.id)!!; erfolgreich(l); assertEquals("${l.bericht}", listOf(1, 0), listOf(l.bericht.verschoben, l.bericht.dateien))
+        assertEquals(vorher, perUsb(File(ordner, "Umgezogen/foto.jpg"))); assertTrue(!File(ordner, "VomPC/foto.jpg").exists())
+        fun inGalerie(pfad: String) = app.contentResolver.query(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, arrayOf(MediaStore.MediaColumns.IS_PENDING), "${MediaStore.MediaColumns.DATA}=?", arrayOf(File(ordner, pfad).path), null)!!.use { it.moveToFirst() && it.getInt(0) == 0 }
+        val ende = System.nanoTime() + 20_000_000_000
+        while (!inGalerie("Umgezogen/foto.jpg") || inGalerie("VomPC/foto.jpg")) { assertTrue("Index: ${index()}", System.nanoTime() < ende); Thread.sleep(200) }
+    }
+
     /** Läuft nach einem Update über die vorhandene App, siehe tools/emulator.sh. */
     @Test fun t9_SR_737244_AK_sr15_nach_dem_Update_ist_alles_noch_da() {
         assumeTrue(argumente.getString("nachUpdate") == "ja")
