@@ -13,3 +13,8 @@ class OrdnerRichtungenTest : RichtungenVertrag() {
     override val nas: File = Files.createTempDirectory("nas").toFile().apply { deleteOnExit() }
     override fun art() = Verbindungsart { OrdnerZiel(nas) }
 }
+
+class OrdnerLoeschenTest : LoeschenVertrag() {
+    override val nas: File = Files.createTempDirectory("nas").toFile().apply { deleteOnExit() }
+    override fun art() = Verbindungsart { OrdnerZiel(nas) }
+}

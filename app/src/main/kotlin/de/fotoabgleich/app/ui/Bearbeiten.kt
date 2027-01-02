@@ -118,7 +118,7 @@ private fun uhrzeit(s: String): LocalTime? = try { LocalTime.parse(s.trim(), UHR
 }
 
 /** Die Unterseiten, zu denen die Wörter im Satz führen. */
-private enum class Teil { HANDY, NAS, AUSWAHL, KONFLIKT, ZEITPLAN, WLAN }
+private enum class Teil { HANDY, NAS, AUSWAHL, KONFLIKT, LOESCHEN, ZEITPLAN, WLAN }
 
 /** Ein Satz, der beim Umbrechen Wort für Wort läuft. Wörter mit Aktion sind Felder zum Antippen. */
 @Composable private fun Satz(teile: List<Pair<String, (() -> Unit)?>>) {
@@ -222,6 +222,7 @@ private enum class Teil { HANDY, NAS, AUSWAHL, KONFLIKT, ZEITPLAN, WLAN }
                     zeile { Wahl(regel.text(), text, p.konfliktregel == regel) { p = p.copy(konfliktregel = regel) } }
             }
         }
+        Teil.LOESCHEN -> return Rahmen("Löschungen", null, unten = { Hauptknopf("Übernehmen", tippen = zumSatz) }, zurueck = zumSatz) { loeschenSchalter(p) { p = p.copy(loeschen = it) } }
         null -> Unit
     }
 
@@ -254,10 +255,15 @@ private enum class Teil { HANDY, NAS, AUSWAHL, KONFLIKT, ZEITPLAN, WLAN }
         item { Richtungswahl(p.richtung) { p = p.copy(richtung = it) } }
         gruppe {
             if (p.richtung == Richtung.BEIDE) zeile { Zeile("Auf beiden Seiten geändert", p.konfliktregel.text(), tippen = { teil = Teil.KONFLIKT }) }
+            zeile { Zeile("Löschungen", loeschenText(p), tippen = { teil = Teil.LOESCHEN }) }
             val gefunden = unterordner?.let { u -> when (u.size) { 0 -> "zurzeit keine Unterordner"; 1 -> "1 Unterordner gefunden"; else -> "${u.size} Unterordner gefunden" } }
             zeile { Zeile("Auswahl", listOfNotNull(when (p.filter.size) { 0 -> "Alle Dateien"; 1 -> "1 Filter"; else -> "${p.filter.size} Filter" }, gefunden).joinToString(", "), tippen = { teil = Teil.AUSWAHL }) }
         }
-        item { Absatz("Die App löscht nichts, weder hier noch dort." + (if (p.richtung.runter) " Was du auf dem Handy löschst, bleibt auf dem NAS und kommt nicht von selbst zurück." else "") + if (neu) "" else " Für andere Ordner bitte ein neues Ordnerpaar anlegen.") }
+        val hinweise = listOfNotNull(
+            "Die App löscht nichts, weder hier noch dort.".takeIf { !p.loeschen }, "Was du auf dem Handy löschst, bleibt auf dem NAS und kommt nicht von selbst zurück.".takeIf { !p.loeschen && p.richtung.runter },
+            "Für andere Ordner bitte ein neues Ordnerpaar anlegen.".takeIf { !neu },
+        )
+        if (hinweise.isNotEmpty()) item { Absatz(hinweise.joinToString(" ")) }
     }
     if (uebernehmen) Frage(
         "Ordner übernehmen?", "Dieser Ordner auf dem NAS gehörte schon zu einem Ordnerpaar der App, zum Beispiel vor einer Neuinstallation. Nach dem Übernehmen kann das andere Ordnerpaar ihn nicht mehr benutzen. Die Fotos bleiben unverändert.", "Übernehmen",

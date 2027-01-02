@@ -80,6 +80,7 @@ class Starter(private val app: FotoApp) {
     val konto by app.lade(paar?.kontoId) { a -> paar?.let { a.ablage.konto(it.kontoId) } }
     val laeufe by app.lade(id) { it.ablage.laeufe(id, 5) }
     val fehlt by app.lade(id) { it.ablage.fehlendeAmNas(id) }
+    val korb by app.lade(id) { it.ablage.hatPapierkorb(id, it.laeufer.uhr()) }
     val aktiv by app.laeufer.aktiv.collectAsState()
     val laeuft = id in aktiv
     val offen by app.lade(id, weg.besuch, laeuft) { a -> if (laeuft) null else a.ablage.paar(id)?.let(a.laeufer::offen) }
@@ -100,7 +101,11 @@ class Starter(private val app: FotoApp) {
         Aussage(
             when { laeuft -> "${p.titel} wird abgeglichen."; gestoert != null -> "${p.titel} ist nicht fertig."; !p.bestaetigt -> "${p.titel} wartet auf die Vorschau."; (offen ?: 0) > 0 -> "${p.titel} hat Neues."; aktuell -> "${p.titel} ist aktuell."; else -> "${p.titel}." },
             if (laeuft) f.text() else listOfNotNull(
-                gestoert?.let { l -> "Zuletzt ${l.bericht.ergebnis.text} (${datum(l.bericht.beginn)})" + if (l.bericht.ergebnis == Ergebnis.UNVOLLSTAENDIG || abgebrochen) "." else ": ${l.bericht.text.trimEnd('.')}." },
+                gestoert?.let { l ->
+                    val wann = datum(l.bericht.beginn)
+                    if (l.bericht.ergebnis in setOf(Ergebnis.ERSETZEN_OFFEN, Ergebnis.LOESCHEN_OFFEN)) "Der letzte Abgleich ($wann) ${l.bericht.ergebnis.text}."
+                    else "Zuletzt ${l.bericht.ergebnis.text} ($wann)" + if (l.bericht.ergebnis == Ergebnis.UNVOLLSTAENDIG || abgebrochen) "." else ": ${l.bericht.text.trimEnd('.')}."
+                },
                 offen?.takeIf { p.richtung.hoch }?.let { n -> when (n) { 0 -> "Auf dem Handy ist nichts Neues."; 1 -> "1 Datei ist noch nicht auf dem NAS."; else -> "${zahl(n)} Dateien sind noch nicht auf dem NAS." } },
                 "Letzter vollständiger Abgleich: " + (p.zuletztVollstaendig?.let { "${tagText(it, System.currentTimeMillis())}, ${uhrzeit(it)}." } ?: "noch keiner."),
             ).joinToString(" "), feld,
@@ -122,6 +127,8 @@ class Starter(private val app: FotoApp) {
         if (ersetzenOffen > 0 && !laeuft) item {
             Hinweis((if (p.richtung.runter) "$ersetzenOffen schon abgeglichene Dateien haben sich geändert." else "$ersetzenOffen Dateien, die schon auf dem NAS liegen, haben sich auf dem Handy geändert.") + " Das sind ungewöhnlich viele. Beim Ersetzen bewahrt die App die bisherigen Fassungen auf.", "Ersetzen erlauben", { ersetzen = true }, "Dateien ansehen" to { laeufe?.firstOrNull()?.let { weg.zu(Seite.LaufDetail(it.id)) } ?: Unit })
         }
+        loeschenOffen(app, weg, p, letzter, laeuft, start)
+        if (korb == true) gruppe { zeile { Zeile("Papierkorb", "Gelöschtes lässt sich hier 30 Tage lang zurückholen", tippen = { weg.zu(Seite.Papierkorb(id)) }) } }
         fehlt?.takeIf { it.isNotEmpty() && p.richtung.hoch }?.let { f -> gruppe { zeile { Zeile("Auf dem NAS nicht mehr da", if (f.size == 1) "1 Datei. Sie wurde nicht von selbst wieder hochgeladen." else "${f.size} Dateien. Sie wurden nicht von selbst wieder hochgeladen.", tippen = { weg.zu(Seite.FehltAmNas(id)) }) } } }
         abschnitt("Letzte Abgleiche")
         gruppe {
@@ -132,6 +139,7 @@ class Starter(private val app: FotoApp) {
         gruppe {
             zeile { Zeile("Richtung", p.richtung.text) }
             if (p.richtung == Richtung.BEIDE) zeile { Zeile("Auf beiden Seiten geändert", p.konfliktregel.text()) }
+            zeile { Zeile("Löschungen", loeschenText(p)) }
             zeile { Zeile("Zeitplan", p.zeitplan.text() + (if (p.zeitplan != null && p.nurBeimLaden) ", nur beim Laden" else "") + (if (p.zeitplan != null && p.wlans.isNotEmpty()) ", nur im WLAN ${p.wlans.joinToString(" oder ")}" else "")) }
         }
         item { Knoepfe { Nebenknopf("Ordnerpaar löschen", !laeuft) { loeschen = true } } }

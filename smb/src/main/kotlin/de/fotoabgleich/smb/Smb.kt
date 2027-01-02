@@ -30,6 +30,7 @@ import de.fotoabgleich.kern.Namen
 import de.fotoabgleich.kern.Teildatei
 import de.fotoabgleich.kern.Verbindungsart
 import de.fotoabgleich.kern.Ziel
+import de.fotoabgleich.kern.zeitGleich
 import java.net.InetAddress
 import java.net.InetSocketAddress
 import java.net.Socket
@@ -201,6 +202,43 @@ class SmbZiel internal constructor(zugang: Zugang, ordner: String, oeffne: (Stri
     override fun entferneTeil(name: String) = smb {
         require(Namen.istTeil(name))
         try { share.rm(voll("${Namen.TEILE}/$name")) } catch (x: SMBApiException) { if (x.status !in GIBT_ES_NICHT) throw x }
+    }
+
+    /** Öffnet eine vorhandene Datei zum Umbenennen oder Löschen. Schreibt gerade jemand anderes hinein, lehnt das NAS ab. */
+    private fun oeffneZumVerschieben(pfad: String) = share.openFile(
+        voll(pfad), EnumSet.of(AccessMask.DELETE, AccessMask.FILE_READ_ATTRIBUTES), null, EnumSet.of(SMB2ShareAccess.FILE_SHARE_READ, SMB2ShareAccess.FILE_SHARE_DELETE),
+        SMB2CreateDisposition.FILE_OPEN, EnumSet.of(SMB2CreateOptions.FILE_NON_DIRECTORY_FILE)
+    )
+    override fun inPapierkorb(datei: Eintrag, ziel: String): Boolean = smb {
+        require(Namen.imPapierkorb(ziel))
+        val f = try { oeffneZumVerschieben(datei.pfad) } catch (x: SMBApiException) { if (x.status in GIBT_ES_NICHT) return@smb false else throw x }
+        f.use {
+            val i = it.fileInformation
+            if (i.standardInformation.endOfFile != datei.groesse || !zeitGleich(i.basicInformation.lastWriteTime.toEpochMillis(), datei.zeit)) false
+            else { it.rename(voll(ziel), false); true }
+        }
+    }
+    override fun papierkorb(): List<Eintrag> = smb {
+        val ergebnis = ArrayList<Eintrag>()
+        fun gehe(ordner: String) {
+            for (i in direkteEintraege(ordner)) {
+                val kind = "$ordner/${i.fileName}"
+                if (!i.fileAttributes.hat(FileAttributes.FILE_ATTRIBUTE_DIRECTORY)) ergebnis += Eintrag(kind, i.endOfFile, i.lastWriteTime.toEpochMillis())
+                else if (!Namen.nasOrdnerAuslassen(i.fileName)) gehe(kind)
+            }
+        }
+        if (ordnerDa(Namen.PAPIERKORB)) gehe(Namen.PAPIERKORB)
+        ergebnis
+    }
+    override fun ausPapierkorb(pfad: String, ziel: String) = smb { require(Namen.imPapierkorb(pfad)); oeffneZumVerschieben(pfad).use { it.rename(voll(ziel), false) } }
+    override fun entferneAusPapierkorb(pfad: String) = smb {
+        require(Namen.imPapierkorb(pfad))
+        try { share.rm(voll(pfad)) } catch (x: SMBApiException) { if (x.status !in GIBT_ES_NICHT) throw x }
+    }
+    override fun entferneLeerenOrdner(pfad: String): Boolean = smb {
+        require(pfad.isNotEmpty())
+        // Ob der Ordner leer ist, prüft auch das NAS selbst noch einmal.
+        try { if (share.list(voll(pfad)).any { it.fileName != "." && it.fileName != ".." }) false else { share.rmdir(voll(pfad), false); !ordnerDa(pfad) } } catch (x: SMBApiException) { if (x.status in GIBT_ES_NICHT) true else false }
     }
 
     override fun teildatei(name: String, fortsetzen: Boolean, voraus: Int): Teildatei = smb {

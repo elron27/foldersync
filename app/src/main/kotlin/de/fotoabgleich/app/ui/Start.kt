@@ -74,9 +74,9 @@ private class Lage(val paare: List<Ordnerpaar>, val konten: List<Konto>, val let
     val offeneOrdner: Map<Long, Set<String>> = emptyMap(),
 ) {
     val bereit = paare.filter { it.bestaetigt }
-    val gestoert = bereit.mapNotNull { letzte[it.id] }.filter { it.bericht.ergebnis in setOf(Ergebnis.FEHLGESCHLAGEN, Ergebnis.UNVOLLSTAENDIG, Ergebnis.ERSETZEN_OFFEN) }.associateBy { it.paarId }
+    val gestoert = bereit.mapNotNull { letzte[it.id] }.filter { it.bericht.ergebnis in setOf(Ergebnis.FEHLGESCHLAGEN, Ergebnis.UNVOLLSTAENDIG, Ergebnis.ERSETZEN_OFFEN, Ergebnis.LOESCHEN_OFFEN) }.associateBy { it.paarId }
     /** Die Störung, von der die Startseite spricht: zuerst, was eine Entscheidung braucht. */
-    val stoerung = gestoert.values.minByOrNull { listOf(Ergebnis.ERSETZEN_OFFEN, Ergebnis.FEHLGESCHLAGEN, Ergebnis.UNVOLLSTAENDIG).indexOf(it.bericht.ergebnis) }
+    val stoerung = gestoert.values.minByOrNull { listOf(Ergebnis.ERSETZEN_OFFEN, Ergebnis.LOESCHEN_OFFEN, Ergebnis.FEHLGESCHLAGEN, Ergebnis.UNVOLLSTAENDIG).indexOf(it.bericht.ergebnis) }
 }
 
 private enum class Art { RUHIG, LAEUFT, FEHLER }
@@ -156,12 +156,13 @@ private fun ruhekopf(weg: Weg, l: Lage, mangel: Mangel?, offen: Int?, unlesbar: 
     val warten = if (!sichert) "" else when (offen) { null -> ""; 0 -> "Auf dem Handy ist nichts Neues."; 1 -> "1 Datei ist noch nicht gesichert. Sie liegt weiter auf dem Handy."; else -> "${zahl(offen)} Dateien sind noch nicht gesichert. Sie liegen weiter auf dem Handy." }
     val stoerung = l.stoerung
     return when {
-        l.konten.isEmpty() -> Kopf(Art.RUHIG, "Fotos vom Handy auf das NAS.", "Die App kopiert neue Fotos und Videos, auf Wunsch auch vom NAS aufs Handy. Sie löscht nie etwas, weder hier noch dort.", "NAS verbinden") { weg.zu(Seite.KontoBearbeiten(null)) }
+        l.konten.isEmpty() -> Kopf(Art.RUHIG, "Fotos vom Handy auf das NAS.", "Die App kopiert neue Fotos und Videos, auf Wunsch auch vom NAS aufs Handy. Sie löscht nichts, solange du das nicht ausdrücklich einschaltest.", "NAS verbinden") { weg.zu(Seite.KontoBearbeiten(null)) }
         l.paare.isEmpty() -> Kopf(Art.RUHIG, "Das NAS ist verbunden.", "Als Nächstes braucht es ein Ordnerpaar: welcher Ordner auf dem Handy zu welchem auf dem NAS gehört.", "Ordnerpaar anlegen") { weg.zu(Seite.PaarBearbeiten(null)) }
         mangel?.blockiert == true -> Kopf(Art.FEHLER, mangel.titel, mangel.text, mangel.knopf, mangel.behebe)
         unlesbar != null -> Kopf(Art.FEHLER, "Ein Ordner fehlt.", "Die App kann den Ordner ${handyText(unlesbar.handyOrdner)} auf dem Handy nicht lesen. Wurde er gelöscht oder umbenannt?", "Ordnerpaar ansehen") { weg.zu(Seite.Paar(unlesbar.id)) }
         stoerung != null -> stoerung.bericht.let { b ->
             when (b.ergebnis) {
+                Ergebnis.LOESCHEN_OFFEN -> Kopf(Art.FEHLER, "Bitte entscheiden.", "${dateien(b.loeschenOffen)} ${if (b.loeschenOffen == 1) "wurde" else "wurden"} auf einer Seite gelöscht. Das ist ungewöhnlich viel. Auf der anderen Seite bleibt alles, bis du zustimmst.", "Ansehen und entscheiden") { weg.zu(Seite.Paar(stoerung.paarId)) }
                 Ergebnis.ERSETZEN_OFFEN -> Kopf(Art.FEHLER, "Bitte entscheiden.", if (l.paare.any { it.id == stoerung.paarId && it.richtung.runter }) "Ungewöhnlich viele Dateien haben sich geändert. Die App ersetzt die bisherigen Fassungen erst nach deiner Zustimmung."
                     else "Ungewöhnlich viele Dateien haben sich auf dem Handy geändert. Die App ersetzt sie auf dem NAS erst nach deiner Zustimmung.", "Ansehen und entscheiden") { weg.zu(Seite.Paar(stoerung.paarId)) }
                 Ergebnis.UNVOLLSTAENDIG -> Kopf(Art.FEHLER, if (holt) "Nicht alles ist abgeglichen." else "Nicht alles ist gesichert.", "$warten Den Grund nennt der Verlauf.".trim(), "Noch einmal versuchen", alles)
@@ -200,7 +201,7 @@ private fun ruhezeilen(l: Lage, ordner: Map<Long, List<Ordnerstand>?>): List<Ord
         }
     }
 }.sortiert()
-private val MIT_LISTE = setOf(Ergebnis.UNVOLLSTAENDIG, Ergebnis.ERSETZEN_OFFEN)
+private val MIT_LISTE = setOf(Ergebnis.UNVOLLSTAENDIG, Ergebnis.ERSETZEN_OFFEN, Ergebnis.LOESCHEN_OFFEN)
 private fun List<Ordnerzeile>.sortiert() = sortedWith(compareByDescending<Ordnerzeile> { it.offen }.thenBy(String.CASE_INSENSITIVE_ORDER) { it.name })
 
 private fun laufzeilen(l: Lage, aktiv: Map<Long, Fortschritt?>, ordner: Map<Long, List<Ordnerstand>?>): List<Ordnerzeile> = l.paare.filter { it.id in aktiv }.flatMap { p ->

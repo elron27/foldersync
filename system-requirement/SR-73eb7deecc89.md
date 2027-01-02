@@ -29,7 +29,7 @@ verification-method: test
 refines:
   - { id: 334de7ad-e8c1-4609-85d0-03df1983063f, version: n2:53a866743e8966f9, title: Fotos zwischen Handy und NAS synchronisieren }
 based-on:
-  - { id: bce35dd8-987d-481c-a5d4-88832295218c, version: n2:ce44820ad8b641d6, title: "Abgleich in beide Richtungen, in zwei Stufen" }
+  - { id: bce35dd8-987d-481c-a5d4-88832295218c, version: n2:4ec961560ec6541d, title: "Abgleich in beide Richtungen, in zwei Stufen" }
 ---
 
 Die App muss bei einem Ordnerpaar mit der Richtung „vom NAS zum Handy“ oder „in beide Richtungen“ die neuen und die geänderten Dateien des NAS-Ordners auf das Handy übertragen. Ausgenommen sind Fotos, die auf dem Handy gelöscht wurden.

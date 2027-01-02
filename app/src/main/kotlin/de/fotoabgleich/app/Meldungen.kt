@@ -33,6 +33,7 @@ class Meldungen(private val context: Context) {
         val text = when {
             b.ergebnis == Ergebnis.FEHLGESCHLAGEN -> b.text
             b.ergebnis == Ergebnis.ERSETZEN_OFFEN -> "${b.ersetzenOffen} geänderte Dateien warten auf die Bestätigung"
+            b.ergebnis == Ergebnis.LOESCHEN_OFFEN -> "${dateien(b.loeschenOffen)} ${if (b.loeschenOffen == 1) "wartet" else "warten"} auf die Bestätigung zum Löschen"
             b.ergebnis == Ergebnis.UNVOLLSTAENDIG -> b.meldungen.count { it.art == Meldungsart.FEHLER }.takeIf { it > 0 }?.let { "$it Dateien konnten nicht übertragen werden" }
             else -> null
         }

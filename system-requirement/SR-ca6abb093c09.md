@@ -17,7 +17,7 @@ refines:
 packages:
   - { id: 324a679e-ff10-4689-aa25-0dd807cdece3, version: n2:c16d584c4ee4e437, title: "Stufe 2: Beide Richtungen" }
 based-on:
-  - { id: bce35dd8-987d-481c-a5d4-88832295218c, version: n2:ce44820ad8b641d6, title: "Abgleich in beide Richtungen, in zwei Stufen" }
+  - { id: bce35dd8-987d-481c-a5d4-88832295218c, version: n2:4ec961560ec6541d, title: "Abgleich in beide Richtungen, in zwei Stufen" }
 ---
 
 Die App muss bei einem Konflikt beide Fassungen der Datei behalten und den Konflikt melden, solange der Nutzer für das Ordnerpaar kein anderes Verhalten gewählt hat. Ein Konflikt liegt vor, wenn dieselbe Datei seit dem letzten Abgleich auf dem Handy und auf dem NAS geändert wurde.

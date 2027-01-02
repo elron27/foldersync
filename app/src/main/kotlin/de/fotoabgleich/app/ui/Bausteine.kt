@@ -93,6 +93,7 @@ sealed interface Seite {
     data class Vorschau(val id: Long) : Seite
     data class PaarBearbeiten(val id: Long?) : Seite
     data class FehltAmNas(val id: Long) : Seite
+    data class Papierkorb(val id: Long) : Seite
     data class KontoBearbeiten(val id: Long?) : Seite
     data class Protokoll(val paarId: Long?) : Seite
     data class LaufDetail(val id: Long) : Seite
@@ -126,6 +127,7 @@ class Weg {
                 is Seite.Vorschau -> VorschauSeite(app, weg, s.id)
                 is Seite.PaarBearbeiten -> PaarBearbeitenSeite(app, weg, s.id)
                 is Seite.FehltAmNas -> FehltSeite(app, weg, s.id)
+                is Seite.Papierkorb -> PapierkorbSeite(app, weg, s.id)
                 is Seite.KontoBearbeiten -> KontoSeite(app, weg, s.id)
                 is Seite.Protokoll -> ProtokollSeite(app, weg, s.paarId)
                 is Seite.LaufDetail -> LaufSeite(app, weg, s.id)
