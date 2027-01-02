@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="de.fotoabgleich.kern.FortschrittTest" tests="5" skipped="0" failures="0" errors="0" timestamp="2027-01-02T07:42:43.907Z" hostname="vm" time="0.449">
+  <properties/>
+  <testcase name="offene Dateien zaehlen je Ordner der obersten Ebene()" classname="de.fotoabgleich.kern.FortschrittTest" time="0.17"/>
+  <testcase name="die Restzeit ergibt sich aus Rest und Geschwindigkeit()" classname="de.fotoabgleich.kern.FortschrittTest" time="0.004"/>
+  <testcase name="eine uebersprungene Datei zaehlt nicht als angekommen(File)" classname="de.fotoabgleich.kern.FortschrittTest" time="0.139"/>
+  <testcase name="ein Lauf meldet den Stand je Ordner und jede angekommene Datei(File)" classname="de.fotoabgleich.kern.FortschrittTest" time="0.084"/>
+  <testcase name="die Geschwindigkeit folgt den letzten zehn Sekunden()" classname="de.fotoabgleich.kern.FortschrittTest" time="0.004"/>
+</testsuite>
