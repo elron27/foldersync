@@ -8,8 +8,8 @@ android {
         minSdk = 34
         targetSdk = 37
         // Mit -PappVersion=999 entsteht für den Update-Test eine scheinbar neuere App.
-        versionCode = (findProperty("appVersion") as String?)?.toInt() ?: 6
-        versionName = "1.5"
+        versionCode = (findProperty("appVersion") as String?)?.toInt() ?: 7
+        versionName = "1.6"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
     // Der Schlüssel liegt außerhalb des Repos. Ohne ihn entsteht eine unsignierte APK.

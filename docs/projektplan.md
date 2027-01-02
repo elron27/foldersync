@@ -32,7 +32,7 @@ Verbindung und Einstellungen: siehe [Messwerte und Empfehlung](messwerte.md) und
 - [x] Fotos schneller übertragen: Die App liest die Kopie schon zurück, während das NAS sie noch auf die Platte schreibt. Im nachgebauten WLAN rund 9 % schneller
 - [x] Androids Hilfsdatei `.nomedia` nicht mehr übertragen, am Handy gefunden
 - [x] Version 1.3 am Handy über 1.1 installiert: Konto, alle Ordnerpaare und der Verlauf sind noch da
-- [ ] Geschwindigkeit der Fotos mit Version 1.3 neu messen (SR-25fdaf/AK-s4pm)
+- [x] Geschwindigkeit der Fotos mit Version 1.3 neben dem Router: zum NAS mit Prüfung Median 26,8 MB/s laut App, über die ganze Dauer rund 26,7 (Ziel 25 erreicht, SR-25fdaf/AK-s4pm)
 - [ ] Am Handy messen: automatischer Abgleich ohne vollständige Prüfung (SR-ccff15), Aufnahmeort per USB-Vergleich (SR-4ae884), Netzwerkverkehr (SR-21f558, SR-3a848a), Update mit Dialog (SR-3a848a, SR-737244)
 - [ ] 7 Tage ohne Öffnen der App am Honor-Handy, mit der Einstellung App-Start (SR-dd047d)
 - [x] Besitzer hat entschieden (2.1.2027): kein stündlicher Abgleich nötig, von Hand und beim Anstecken zum Laden reicht. Einstellung „Beim Laden“ gebaut und ohne Handy getestet, bei neuen Ordnerpaaren vorgewählt (SR-3c70f8, SR-fe69c3) ([Thread](https://claude.ai/code/project/chan_01LpmUNpbWdGgLmgyg6v21Ww?thread=cmsg_01LpmUNpbWdGgLmgyg6v21WwEXUmFH6JK7vAQrNjDpyJfM))
@@ -49,7 +49,7 @@ Verbindung und Einstellungen: siehe [Messwerte und Empfehlung](messwerte.md) und
 - [x] Besitzer hat entschieden (2.1.2027): Ein auf dem NAS verschobenes Foto zieht auf dem Handy mit um. Umgesetzt und ohne Handy getestet (SR-36c78f) ([evidence](../evidence/verschieben-2879621)) ([Thread](https://claude.ai/code/project/chan_01LpmUNpbWdGgLmgyg6v21Ww?thread=cmsg_01LpmUNpbWdGgLmgyg6v21WwNB8uictDhapjF3mSPgj9X4))
 - [ ] Am Handy prüfen, zuerst mit einem Testordner: auf dem NAS verschobene Fotos und umbenannte Ordner, auch in der Galerie (SR-36c78f)
 - [x] Am Handy mit Version 1.3 geprüft, nur mit Testbildern: zweimal 100 Bilder vom NAS geholt, alle 200 mit derselben SHA-256 wie das Original. Die 100 in einem Ordner ohne `.nomedia` stehen im Medienindex der Galerie. Ein danach auf dem Handy dazugelegtes Bild ging zum NAS
-- [ ] Geschwindigkeit vom NAS zum Handy neben dem Router messen. Am Arbeitsplatz waren es 4,4 und 4,6 MB/s, dort bremst aber schon die Verbindung
+- [x] Geschwindigkeit vom NAS zum Handy neben dem Router, Version 1.3, drei Läufe zu je rund 100 Bildern: 36,9, 60,2 und 55,3 MB/s laut App. Am Arbeitsplatz waren es nur rund 4,5, dort bremst die Verbindung
 - [x] Am Handy gefunden und behoben: „Neuer Ordner“ fehlte auf der obersten Ebene, lange Ordnernamen brachen mitten im Wort um, der Hinweis zum Akku klebte am Kopf
 - [x] Besitzer hat die Bilder dieser drei Änderungen freigegeben (2.1.2027) ([Thread](https://claude.ai/code/project/chan_01LpmUNpbWdGgLmgyg6v21Ww?thread=cmsg_01LpmUNpbWdGgLmgyg6v21WwScCnYdwB8yfckqWrYm2swn))
 - [x] Testnachweise zu Stufe 2 in ReqSeq eintragen ([evidence](../evidence/stufe2-cc3bbb5)), ohne die Messungen am Handy
@@ -59,4 +59,5 @@ Verbindung und Einstellungen: siehe [Messwerte und Empfehlung](messwerte.md) und
 - [x] Besitzer hat das Verhalten bestätigt (2.1.2027): Schalter je Ordnerpaar, ab Werk aus, Gelöschtes 30 Tage im Papierkorb, danach endgültig weg ([Thread](https://claude.ai/code/project/chan_01LpmUNpbWdGgLmgyg6v21Ww?thread=cmsg_01LpmUNpbWdGgLmgyg6v21WwFo2EPTxUPjCA47DgaB8Rk9))
 - [x] Anforderungen aus dem Paket PKG-249315 umsetzen und ohne Handy testen (Entscheidung D-86880c)
 - [x] Besitzer hat die Bildschirmfotos freigegeben (2.1.2027) und bestätigt, dass SR-598716, SR-eecc89 und SR-093c09 trotz der geänderten Entscheidung D-95218c unverändert gelten ([Thread](https://claude.ai/code/project/chan_01LpmUNpbWdGgLmgyg6v21Ww?thread=cmsg_01LpmUNpbWdGgLmgyg6v21WwFo2EPTxUPjCA47DgaB8Rk9))
-- [ ] Am Handy und am echten NAS prüfen, zuerst mit einem Testordner: Löschen in beide Richtungen, Papierkorb, leere Ordner. Auf einer Synology könnten versteckte Ordner (`@eaDir`) einen leeren Ordner festhalten
+- [x] Am Handy mit Version 1.5 und Testbildern geprüft: auf dem Handy gelöschte Fotos landen auf dem NAS im Papierkorb (SR-b47113), eines ließ sich zurückholen (SR-0d6791), vor dem Leeren eines Ordners fragt die App (SR-b2d43c). Auf dem NAS blieb kein leerer Ordner zurück
+- [ ] Am Handy und am echten NAS prüfen, zuerst mit einem Testordner: direkt auf dem NAS gelöschte Fotos und die 30-Tage-Frist
